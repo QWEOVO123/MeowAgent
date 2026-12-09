@@ -194,3 +194,7 @@ uv run python -m unittest discover -s tests -v
 ```
 
 前端检查：在 `frontend/` 中运行 `npm test` 和 `npm run build`。
+
+## 开源许可
+
+本项目采用 MIT 许可证，完整条款见 [LICENSE](LICENSE)。
