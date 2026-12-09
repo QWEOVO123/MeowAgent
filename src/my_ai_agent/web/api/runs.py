@@ -1,3 +1,5 @@
+from contextlib import aclosing
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
@@ -8,6 +10,13 @@ from ..security import AuthContext
 router = APIRouter(prefix="/conversations", tags=["runs"])
 
 
+class RunStreamResponse(StreamingResponse):
+    async def stream_response(self, send):
+        # A disconnect can interrupt sending while the iterator is suspended at a yield.
+        async with aclosing(self.body_iterator):
+            await super().stream_response(send)
+
+
 @router.post("/{conversation_id}/runs")
 async def run(conversation_id: str, payload: RunInput, request: Request, context: AuthContext = Depends(authorized_write)):
     stream = await request.app.state.runtime.start(
@@ -15,7 +24,7 @@ async def run(conversation_id: str, payload: RunInput, request: Request, context
         tuple(dict.fromkeys(str(item) for item in payload.attachment_ids)),
         payload.output_mode,
     )
-    return StreamingResponse(stream, media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return RunStreamResponse(stream, media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @router.post("/{conversation_id}/stop")

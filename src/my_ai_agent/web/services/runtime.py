@@ -119,7 +119,8 @@ class AgentRuntime:
                 if conversation.title == "新会话":
                     conversation.title = content[:40] or "附件问答"
                 handle = {
-                    "id": run.id, "message_id": reply.id, "task": None,
+                    "id": run.id, "message_id": reply.id, "executing": False,
+                    "stream_queue": asyncio.Queue(),
                     "user_message_id": user_message.id, "thread_id": thread_id, "cancelled": False,
                     "attachment_ids": attachment_ids, "output_mode": output_mode, "user_id": user_id,
                     "input": {
@@ -136,7 +137,8 @@ class AgentRuntime:
                     "type": "conversation.started", "conversation": handle["conversation"], "run_id": handle["id"],
                     "input": deepcopy(handle["input"]), "reply": deepcopy(handle["reply"]),
                 })
-        return self._stream(conversation_id, content, handle, effort)
+            handle["task"] = asyncio.create_task(self._run(conversation_id, content, handle, effort))
+        return self._stream(handle)
 
     def _relay(self, conversation_id, handle, event):
         reply = handle["reply"]
@@ -186,56 +188,37 @@ class AgentRuntime:
             run = db.get(Run, handle["id"])
             return {"type": f"run.{run.status}", "run_id": run.id, "error": run.error}
 
-    async def _stream(self, conversation_id, content, handle, effort):
-        queue = asyncio.Queue(maxsize=256)
-        task = asyncio.create_task(self._execute(conversation_id, content, handle, queue, effort))
-        handle["task"] = task
+    async def _run(self, conversation_id, content, handle, effort):
+        def emit(event):
+            self._relay(conversation_id, handle, event)
+            queue = handle["stream_queue"]
+            if queue is not None:
+                queue.put_nowait(event)
+
+        handle["executing"] = True
+        try:
+            await self._execute(conversation_id, content, handle, emit, effort)
+        finally:
+            self.active.pop(conversation_id, None)
+            emit(self._terminal_event(handle))
+
+    async def _stream(self, handle):
+        queue = handle["stream_queue"]
         try:
             yield sse({"type": "run.started", "run_id": handle["id"], "message_id": handle["message_id"]})
             while True:
-                if not queue.empty():
-                    event = queue.get_nowait()
-                    self._relay(conversation_id, handle, event)
-                    yield sse(event)
-                elif task.done():
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                yield sse(event)
+                if event["type"] in {"run.completed", "run.failed", "run.cancelled"}:
                     break
-                else:
-                    waiter = asyncio.create_task(queue.get())
-                    try:
-                        done, _ = await asyncio.wait({waiter, task}, timeout=15, return_when=asyncio.FIRST_COMPLETED)
-                        if waiter in done:
-                            event = waiter.result()
-                            self._relay(conversation_id, handle, event)
-                            yield sse(event)
-                        elif not done:
-                            yield ": keepalive\n\n"
-                    finally:
-                        if not waiter.done():
-                            waiter.cancel()
-                        await asyncio.gather(waiter, return_exceptions=True)
-            self._finish_unstarted(handle)
-            yield sse(self._terminal_event(handle))
         finally:
-            if not task.done():
-                task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            self._finish_unstarted(handle)
-            self.active.pop(conversation_id, None)
-            if self.realtime:
-                self._relay(conversation_id, handle, self._terminal_event(handle))
+            handle["stream_queue"] = None
 
-    def _finish_unstarted(self, handle):
-        # A request may be cancelled before the execution coroutine first runs.
-        with self.database.session() as db:
-            run = db.get(Run, handle["id"])
-            if run and run.status == "running":
-                run.status = "cancelled"
-                run.finished_at = time.time()
-                message = db.get(Message, run.message_id)
-                if message:
-                    message.status = "cancelled"
-
-    async def _execute(self, conversation_id, content, handle, queue, effort):
+    async def _execute(self, conversation_id, content, handle, emit, effort):
         text = []
         progress = []
         reasoning = []
@@ -259,11 +242,11 @@ class AgentRuntime:
             user_message = {"role": "user", "content": content, "id": handle["user_message_id"]}
             if self.attachments and os.getenv("DEEPSEEK_MODEL", "deepseek-flash") == "deepseek-flash":
                 if attachment_ids:
-                    await queue.put({"type": "attachment.preparing"})
+                    emit({"type": "attachment.preparing"})
                 references = await self.attachments.references(conversation_id, attachment_ids)
                 references_token = ATTACHMENT_REFERENCES.set(references)
                 if attachment_ids:
-                    await queue.put({"type": "attachment.ready"})
+                    emit({"type": "attachment.ready"})
             if attachment_ids:
                 user_message = HumanMessage(
                     id=handle["user_message_id"],
@@ -298,7 +281,7 @@ class AgentRuntime:
                         streamed_reasoning.add(model_id)
                         delta = separator + redact_secrets(fragment)
                         reasoning.append(delta)
-                        await queue.put({"type": "reasoning.delta", "text": delta})
+                        emit({"type": "reasoning.delta", "text": delta})
                     if not streamed and model_id in streamed_text:
                         continue
                     for block in getattr(chunk, "content_blocks", []):
@@ -309,18 +292,18 @@ class AgentRuntime:
                                 json_segments.setdefault(model_id, []).append(block["text"])
                             else:
                                 text.append(delta)
-                                await queue.put({"type": "message.delta", "text": delta})
+                                emit({"type": "message.delta", "text": delta})
                 elif kind == "on_tool_start":
                     if text:
                         step = redact_secrets("".join(text).strip())
                         text.clear()
                         if step:
                             progress.append(step)
-                        await queue.put({"type": "message.step", "text": step})
+                        emit({"type": "message.step", "text": step})
                     tool_id = str(event["run_id"])
                     item = {"id": tool_id, "name": event["name"], "input": public_data(data.get("input")), "status": "running", "started_at": time.time()}
                     tools[tool_id] = item
-                    await queue.put({"type": "tool.started", "tool": item.copy()})
+                    emit({"type": "tool.started", "tool": item.copy()})
                 elif kind in {"on_tool_end", "on_tool_error"}:
                     tool_id = str(event["run_id"])
                     output = data.get("output", data.get("error"))
@@ -333,7 +316,7 @@ class AgentRuntime:
                         failed = True
                     item = tools.setdefault(tool_id, {"id": tool_id, "name": event["name"], "input": None})
                     item.update(output=public_data(output), status="failed" if failed else "completed", finished_at=time.time())
-                    await queue.put({"type": "tool.completed", "tool": item.copy()})
+                    emit({"type": "tool.completed", "tool": item.copy()})
             if output_mode == "json":
                 try:
                     if final_finish_reason == "length":
@@ -345,7 +328,7 @@ class AgentRuntime:
                 except (ValueError, RecursionError) as exc:
                     raise DeepSeekError("模型没有返回完整的 JSON 对象。请调整提示词后重试。") from exc
                 text.append(formatted)
-                await queue.put({"type": "message.delta", "text": formatted})
+                emit({"type": "message.delta", "text": formatted})
             if usage_by_call:
                 counts = list(usage_by_call.values())
                 hits = [entry.get("input_token_details", {}).get("cache_read") for entry in counts]
@@ -354,7 +337,7 @@ class AgentRuntime:
                     "output_tokens": sum(entry["output_tokens"] for entry in counts),
                     "cache_read_tokens": sum(hits) if all(hit is not None for hit in hits) else None,
                 }
-                await queue.put({"type": "usage.completed", "usage": usage})
+                emit({"type": "usage.completed", "usage": usage})
         except asyncio.CancelledError:
             status = "cancelled"
             self.harness.delegation.stop(handle["thread_id"])
@@ -399,10 +382,15 @@ class AgentRuntime:
             ConversationService.owned(db, user_id, conversation_id)
         handle = self.active.get(conversation_id)
         if handle:
-            handle["cancelled"] = True
-            if handle["task"]:
-                handle["task"].cancel()
+            self._cancel_run(handle)
         return {"ok": True, "was_running": handle is not None}
+
+    @staticmethod
+    def _cancel_run(handle):
+        if not handle["cancelled"]:
+            handle["cancelled"] = True
+            if handle["executing"]:
+                handle["task"].cancel()
 
     async def dispatch(self, key, content, *, schedule_id=None):
         user_id, conversation_id = key.split(":", 1)
@@ -462,10 +450,10 @@ class AgentRuntime:
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
-        tasks = [item["task"] for item in self.active.values() if item["task"]]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        active = list(self.active.values())
+        for handle in active:
+            self._cancel_run(handle)
+        await asyncio.gather(*(handle["task"] for handle in active), return_exceptions=True)
         await asyncio.to_thread(self.harness.close)
 
     def recover(self):

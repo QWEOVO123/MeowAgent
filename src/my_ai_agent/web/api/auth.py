@@ -5,7 +5,7 @@ from sqlalchemy import delete
 
 from ..dependencies import authenticated, authorized_write
 from ..models import LoginSession
-from ..schemas import LoginInput, PasswordInput
+from ..schemas import CredentialsInput, LoginInput, PasswordInput
 from ..security import AuthContext, COOKIE_NAME
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -32,6 +32,19 @@ async def logout(request: Request, response: Response, context: AuthContext = De
     request.app.state.realtime.revoke(context.user_id, context.session_hash)
     response.delete_cookie(COOKIE_NAME, path="/")
     return {"ok": True}
+
+
+@router.post("/username")
+async def username(payload: CredentialsInput, request: Request, response: Response, context: AuthContext = Depends(authorized_write)):
+    name = await asyncio.to_thread(
+        request.app.state.auth.change_credentials,
+        context, payload.current_password, current_username=payload.current_username,
+        new_username=payload.new_username, new_password=payload.new_password,
+    )
+    if payload.new_password is not None:
+        request.app.state.realtime.revoke(context.user_id)
+        response.delete_cookie(COOKIE_NAME, path="/")
+    return {"id": context.user_id, "username": name, "csrf_token": context.csrf_token}
 
 
 @router.post("/password")

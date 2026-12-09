@@ -17,6 +17,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from sqlalchemy import select
 
 from my_ai_agent.LLM_init.deepseek_init import AgentChatDeepSeek
+from my_ai_agent.web.api.runs import RunStreamResponse
 from my_ai_agent.web.app import create_app
 from my_ai_agent.web.config import Settings
 from my_ai_agent.web.models import User
@@ -103,6 +104,75 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/auth/login", json={"username": "tester", "password": PASSWORD}).status_code, 401)
         self.assertEqual(self.client.post("/api/auth/login", json={"username": "tester", "password": PASSWORD + "-new"}).status_code, 200)
 
+    def test_rename_keeps_current_session_and_conversations(self):
+        original = self.login().json()
+        conversation = self.conversation()
+        path = "/api/auth/username"
+        payload = {"current_username": "tester", "current_password": PASSWORD, "new_username": "renamed"}
+        self.assertEqual(self.client.post(path, json=payload).status_code, 403)
+        for change in ({"current_username": "another"}, {"current_password": "wrong"}):
+            rejected = self.client.post(path, headers=self.headers, json={**payload, **change})
+            self.assertEqual(rejected.status_code, 400)
+
+        renamed = self.client.post(path, headers=self.headers, json=payload)
+        self.assertEqual(renamed.status_code, 200, renamed.text)
+        expected = {**original, "username": "renamed"}
+        self.assertEqual(renamed.json(), expected)
+        self.assertEqual(self.client.get("/api/auth/me").json(), expected)
+        self.assertEqual(self.client.get(f"/api/conversations/{conversation}").status_code, 200)
+        self.assertEqual(self.client.post("/api/auth/login", json={"username": "tester", "password": PASSWORD}).status_code, 401)
+        self.assertEqual(self.login("renamed").json()["id"], original["id"])
+
+    def test_rename_and_password_change_are_atomic(self):
+        original = self.login().json()
+        token = self.client.cookies.get("agent_session")
+        path = "/api/auth/username"
+        payload = {
+            "current_username": "tester", "current_password": PASSWORD,
+            "new_username": "another", "new_password": PASSWORD + "-new",
+        }
+        self.assertEqual(self.client.post(path, headers=self.headers, json=payload).status_code, 409)
+        self.assertEqual(self.client.get("/api/auth/me").json(), original)
+
+        response = self.client.post(path, headers=self.headers, json={**payload, "new_username": "renamed"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.client.cookies.set("agent_session", token)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/login", json={"username": "renamed", "password": PASSWORD}).status_code, 401)
+        login = self.client.post("/api/auth/login", json={"username": "renamed", "password": payload["new_password"]})
+        self.assertEqual(login.status_code, 200, login.text)
+        self.assertEqual(login.json()["id"], original["id"])
+
+    def test_web_lookup_uses_existing_tools_without_creating_chat(self):
+        search = "/api/web/search"
+        fetch = "/api/web/fetch"
+        url = "https://example.org/docs"
+        self.assertEqual(self.client.post(search, json={"query": "docs"}).status_code, 401)
+        self.login()
+        self.assertEqual(self.client.post(search, json={"query": "docs"}).status_code, 403)
+        with patch("my_ai_agent.Tools.web_tools._apost", side_effect=[
+            {"results": [{"title": "Docs", "url": url, "snippet": "Read the docs"}]},
+            {"title": "Docs", "content": "x" * 16001},
+        ]) as upstream:
+            self.assertEqual(self.client.post(
+                search, headers=self.headers, json={"query": "   "},
+            ).status_code, 422)
+            self.assertEqual(self.client.post(
+                fetch, headers=self.headers, json={"url": "http://127.0.0.1:8000/"},
+            ).status_code, 422)
+            results = self.client.post(search, headers=self.headers, json={"query": " docs "})
+            page = self.client.post(fetch, headers=self.headers, json={"url": url + "#intro"})
+        self.assertEqual(results.status_code, 200)
+        self.assertEqual(results.json()["results"][0]["summary"], "Read the docs")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.json()["url"], url)
+        self.assertTrue(page.json()["truncated"])
+        self.assertEqual(len(page.json()["content"]), 16000)
+        self.assertEqual([call.args for call in upstream.await_args_list], [
+            ("search", {"query": "docs", "count": 10}), ("fetch", {"url": url}),
+        ])
+        self.assertEqual(self.client.get("/api/conversations").json(), [])
+
     def test_rate_limiting(self):
         for _ in range(10):
             self.assertEqual(self.client.post("/api/auth/login", json={"username": "missing", "password": "bad"}).status_code, 401)
@@ -155,6 +225,40 @@ class WebTests(unittest.TestCase):
         output = events(response)
         self.assertEqual(output[-1]["type"], "run.completed")
         self.assertEqual(''.join(item["text"] for item in output if item["type"] == "message.delta"), "x" * 400)
+
+    def test_sse_disconnect_preserves_run_and_persists_reply(self):
+        login = self.login()
+        conversation = self.conversation()
+
+        async def disconnect_during_send():
+            runtime = self.app.state.runtime
+            sending = asyncio.Event()
+            stream = await runtime.start(login.json()["id"], conversation, "slow")
+
+            async def receive():
+                await sending.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    self.assertIn(b"event: run.started", message["body"])
+                    sending.set()
+                    await asyncio.Future()
+
+            response = RunStreamResponse(stream, media_type="text/event-stream")
+            scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}}
+            await asyncio.wait_for(response(scope, receive, send), timeout=2)
+            handle = runtime.active[conversation]
+            self.assertIsNone(handle["stream_queue"])
+            await asyncio.wait_for(handle["task"], timeout=5)
+
+        self.client.portal.call(disconnect_during_send)
+        detail = self.client.get(f"/api/conversations/{conversation}").json()
+        self.assertFalse(detail["running"])
+        reply = detail["messages"][-1]
+        self.assertEqual(reply["status"], "completed")
+        self.assertEqual(reply["content"], "你好，工作台。")
+        self.assertEqual(reply["tool_events"][0]["status"], "completed")
 
     def test_conflict_and_cancellation(self):
         self.login()

@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .api import attachments, auth, conversations, harness, media, realtime, runs, system, tool_access
+from .api import attachments, auth, conversations, harness, media, realtime, runs, system, tool_access, web_lookup
 from .config import Settings
 from .database import Database
 from .security import AuthService
@@ -106,7 +106,7 @@ def create_app(settings: Settings | None = None, *, agent_factory=None):
             )
         return response
 
-    for router in (auth.router, conversations.router, runs.router, system.router, attachments.router, media.router, harness.router, realtime.router, tool_access.router):
+    for router in (auth.router, conversations.router, runs.router, system.router, attachments.router, media.router, harness.router, realtime.router, tool_access.router, web_lookup.router):
         app.include_router(router, prefix="/api")
 
     @app.get("/{path:path}", include_in_schema=False)

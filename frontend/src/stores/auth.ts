@@ -40,5 +40,28 @@ export const useAuth = defineStore('auth', () => {
       ready.value = false
     }
   }
-  return { user, ready, restore, login, logout }
+  async function updateCredentials(
+    currentUsername: string,
+    currentPassword: string,
+    newUsername: string,
+    newPassword?: string,
+  ) {
+    if (!user.value) throw new ApiError(401, '请先登录。')
+    const updated = await api<User>(
+      '/auth/username',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          current_username: currentUsername,
+          current_password: currentPassword,
+          new_username: newUsername,
+          new_password: newPassword,
+        }),
+      },
+      user.value.csrf_token,
+    )
+    user.value = newPassword ? null : updated
+    ready.value = !newPassword
+  }
+  return { user, ready, restore, login, logout, updateCredentials }
 })

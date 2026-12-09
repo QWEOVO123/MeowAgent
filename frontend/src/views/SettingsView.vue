@@ -3,16 +3,18 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useChat } from '../stores/chat'
 import { useAuth } from '../stores/auth'
-import { api } from '../api/client'
 import AppearanceSettings from '../components/AppearanceSettings.vue'
 import ToolAccessSettings from '../components/ToolAccessSettings.vue'
 const chat = useChat(),
   auth = useAuth(),
   router = useRouter()
-const current = ref(''),
-  replacement = ref(''),
+const currentUsername = ref(''),
+  currentPassword = ref(''),
+  newUsername = ref(''),
+  newPassword = ref(''),
   confirmation = ref(''),
   error = ref(''),
+  success = ref(''),
   busy = ref(false)
 onMounted(async () => {
   if (!chat.system)
@@ -22,29 +24,38 @@ onMounted(async () => {
       error.value = e instanceof Error ? e.message : '读取设置失败'
     }
 })
-async function changePassword() {
+async function updateCredentials() {
   error.value = ''
-  if (replacement.value !== confirmation.value) {
+  success.value = ''
+  const username = newUsername.value.trim() || currentUsername.value.trim()
+  const password = newPassword.value || undefined
+  if (newPassword.value !== confirmation.value) {
     error.value = '两次新密码不一致。'
+    return
+  }
+  if (username === currentUsername.value.trim() && !password) {
+    error.value = '请修改用户名或输入新密码。'
     return
   }
   busy.value = true
   try {
-    await api(
-      '/auth/password',
-      {
-        method: 'POST',
-        body: JSON.stringify({ current_password: current.value, new_password: replacement.value }),
-      },
-      auth.user?.csrf_token,
+    await auth.updateCredentials(
+      currentUsername.value.trim(),
+      currentPassword.value,
+      username,
+      password,
     )
-    current.value = ''
-    replacement.value = ''
+    currentUsername.value = ''
+    currentPassword.value = ''
+    newUsername.value = ''
+    newPassword.value = ''
     confirmation.value = ''
-    chat.clear()
-    auth.user = null
-    auth.ready = false
-    await router.replace('/login')
+    if (password) {
+      chat.clear()
+      await router.replace('/login')
+    } else {
+      success.value = '用户名已更新。'
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '修改失败'
   } finally {
@@ -129,31 +140,51 @@ async function changePassword() {
             <span class="section-index">06</span>
             <div>
               <h2>账户安全</h2>
-              <p>修改密码后，所有登录会话都会失效</p>
+              <p>可以单独修改用户名或密码。修改密码后需要重新登录。</p>
             </div>
           </div>
-          <form class="password-form" @submit.prevent="changePassword">
+          <form class="password-form" @submit.prevent="updateCredentials">
+            <label for="current-username">当前用户名</label>
+            <input
+              id="current-username"
+              v-model="currentUsername"
+              type="text"
+              class="text-input"
+              autocomplete="username"
+              maxlength="32"
+              required
+            />
             <label for="current-password">当前密码</label>
             <input
               id="current-password"
-              v-model="current"
+              v-model="currentPassword"
               type="password"
               class="text-input"
               autocomplete="current-password"
               maxlength="128"
               required
             />
+            <label for="new-username">新用户名</label>
+            <input
+              id="new-username"
+              v-model="newUsername"
+              type="text"
+              class="text-input"
+              autocomplete="off"
+              minlength="3"
+              maxlength="32"
+              placeholder="留空则保留当前用户名"
+            />
             <label for="new-password">新密码</label>
             <input
               id="new-password"
-              v-model="replacement"
+              v-model="newPassword"
               type="password"
               class="text-input"
               autocomplete="new-password"
               minlength="12"
               maxlength="128"
-              placeholder="至少 12 个字符"
-              required
+              placeholder="至少 12 个字符，留空则保留当前密码"
             />
             <label for="confirm-password">确认新密码</label>
             <input
@@ -164,11 +195,12 @@ async function changePassword() {
               autocomplete="new-password"
               minlength="12"
               maxlength="128"
-              required
+              :required="!!newPassword"
             />
             <button class="primary-button" :disabled="busy || !!chat.streamingId">
-              {{ busy ? '正在更新…' : '更新密码并重新登录' }}
+              {{ busy ? '正在更新…' : '保存账户信息' }}
             </button>
+            <p v-if="success" class="success-text" role="status">{{ success }}</p>
           </form>
         </section>
       </div>

@@ -16,6 +16,13 @@ class PasswordInput(BaseModel):
     new_password: str = Field(min_length=12, max_length=128)
 
 
+class CredentialsInput(BaseModel):
+    current_username: str = Field(min_length=1, max_length=32)
+    current_password: str = Field(min_length=1, max_length=128)
+    new_username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")
+    new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
 class TitleInput(BaseModel):
     title: str = Field(min_length=1, max_length=80)
 

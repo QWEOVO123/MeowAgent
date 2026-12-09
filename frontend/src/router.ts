@@ -11,6 +11,7 @@ export function createAppRouter(pinia: Pinia) {
       { path: '/chat/:id?', component: () => import('./views/ChatView.vue') },
       { path: '/settings', component: () => import('./views/SettingsView.vue') },
       { path: '/media', component: () => import('./views/MediaView.vue') },
+      { path: '/search', component: () => import('./views/WebSearchView.vue') },
       { path: '/:pathMatch(.*)*', redirect: '/chat' },
     ],
   })

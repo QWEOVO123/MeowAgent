@@ -5,6 +5,7 @@ import {
   Plus,
   AudioLines,
   MessagesSquare,
+  Search,
   Settings2,
   LogOut,
   MoreHorizontal,
@@ -99,6 +100,13 @@ async function confirm(value: string) {
       <MessagesSquare :size="16" />对话<span class="nav-count">{{
         chat.conversations.length
       }}</span>
+    </RouterLink>
+    <RouterLink
+      to="/search"
+      :class="['nav-item', { active: route.path === '/search' }]"
+      @click="mobileOpen = false"
+    >
+      <Search :size="16" />网页搜索
     </RouterLink>
     <RouterLink
       to="/media"
