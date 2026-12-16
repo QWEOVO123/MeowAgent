@@ -1,5 +1,5 @@
 [project]
-name = "my-ai-agent"
+name = "meowagent"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -29,9 +29,9 @@ dependencies = [
 ]
 
 [project.scripts]
-my-ai-agent = "my_ai_agent.main:main"
-my-ai-agent-web = "my_ai_agent.web.cli:serve"
-my-ai-agent-user = "my_ai_agent.web.cli:manage_user"
+meowagent = "meowagent.main:main"
+meowagent-web = "meowagent.web.cli:serve"
+meowagent-user = "meowagent.web.cli:manage_user"
 
 [project.optional-dependencies]
 terminal = [

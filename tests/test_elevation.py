@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 from langchain.tools import ToolRuntime
 from pydantic import SecretStr
 
-from my_ai_agent.elevation.broker import create_broker
-from my_ai_agent.elevation.operations import execute, prepare
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.services.elevation import ElevationClient
-from my_ai_agent.web.services.realtime import RealtimeHub
+from meowagent.elevation.broker import create_broker
+from meowagent.elevation.operations import execute, prepare
+from meowagent.web.config import Settings
+from meowagent.web.services.elevation import ElevationClient
+from meowagent.web.services.realtime import RealtimeHub
 
 
 ORIGIN = "http://localhost:8765"

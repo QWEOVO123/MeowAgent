@@ -14,18 +14,18 @@ from langchain.tools import ToolRuntime
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from my_ai_agent.Agents.context_archive import ContextArchive
-from my_ai_agent.Agents.core import init_agent
-from my_ai_agent.Agents.harness import Harness
-from my_ai_agent.Tools.file_tools import edit_file, read_file
-from my_ai_agent.Tools.browser_tools import BrowserSessions, browser_tools
-from my_ai_agent.Tools.integration_tools import lsp_tool
-from my_ai_agent.Tools.local_harness import apply_patch, git as run_git
-from my_ai_agent.Tools.mcp_client import mcp_request
-from my_ai_agent.Tools.workspace import WORKSPACE
-from my_ai_agent.web.app import create_app
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.database import Database
+from meowagent.Agents.context_archive import ContextArchive
+from meowagent.Agents.core import init_agent
+from meowagent.Agents.harness import Harness
+from meowagent.Tools.file_tools import edit_file, read_file
+from meowagent.Tools.browser_tools import BrowserSessions, browser_tools
+from meowagent.Tools.integration_tools import lsp_tool
+from meowagent.Tools.local_harness import apply_patch, git as run_git
+from meowagent.Tools.mcp_client import mcp_request
+from meowagent.Tools.workspace import WORKSPACE
+from meowagent.web.app import create_app
+from meowagent.web.config import Settings
+from meowagent.web.database import Database
 
 
 def runtime(key="cli"):
@@ -76,7 +76,7 @@ class HarnessToolsTests(unittest.TestCase):
         )["ok"])
 
     def test_programmatic_calls_and_team_scope(self):
-        from my_ai_agent.Tools import TOOLS
+        from meowagent.Tools import TOOLS
         self.harness.base_tools = TOOLS
         create = self.extensions["team_task_create"].func
         item = create("编写测试", runtime())
@@ -93,7 +93,7 @@ class HarnessToolsTests(unittest.TestCase):
 
     def test_toolchain_registration_is_reused_by_workspace_probe(self):
         registry = self.path / "toolchains.sqlite3"
-        with patch("my_ai_agent.Tools.toolchains.registry_path", return_value=registry):
+        with patch("meowagent.Tools.toolchains.registry_path", return_value=registry):
             register = self.extensions["register_toolchain"].func
             result = register("python", "fixture", sys.executable)
             self.assertTrue(result["ok"])
@@ -137,7 +137,7 @@ class HarnessToolsTests(unittest.TestCase):
             parent_model("send_message", {"agent_id": "helper", "message": "continue"}),
             ChildModel(disable_streaming=True, messages=iter([AIMessage(content="child continued")])),
         ]
-        with patch("my_ai_agent.Agents.core.LLM_init", side_effect=models) as model_factory:
+        with patch("meowagent.Agents.core.LLM_init", side_effect=models) as model_factory:
             config = {"configurable": {"thread_id": "cli"}}
             parent = init_agent(probe=False, harness=self.harness, reasoning_effort="max")
             parent.invoke({"messages": [{"role": "user", "content": "delegate"}]}, config)
@@ -271,7 +271,7 @@ class HarnessWebTests(unittest.TestCase):
                 }]),
                 AIMessage(content="已继续"),
             ]))
-            with patch("my_ai_agent.Agents.core.LLM_init", return_value=model), TestClient(create_app(settings)) as client:
+            with patch("meowagent.Agents.core.LLM_init", return_value=model), TestClient(create_app(settings)) as client:
                 client.app.state.auth.set_password("tester", "temporary-testing-password", create=True)
                 session = client.post("/api/auth/login", json={"username": "tester", "password": "temporary-testing-password"})
                 headers = {"X-CSRF-Token": session.json()["csrf_token"]}
@@ -303,7 +303,7 @@ class HarnessWebTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(_env_file=None, data_dir=Path(directory), cookie_secure=False)
             model = FakeModel(disable_streaming=True, messages=iter([AIMessage(content="定时任务已执行")]))
-            with patch("my_ai_agent.Agents.core.LLM_init", return_value=model), TestClient(create_app(settings)) as client:
+            with patch("meowagent.Agents.core.LLM_init", return_value=model), TestClient(create_app(settings)) as client:
                 app = client.app.state
                 app.auth.set_password("tester", "temporary-testing-password", create=True)
                 session = client.post("/api/auth/login", json={"username": "tester", "password": "temporary-testing-password"})
@@ -311,7 +311,7 @@ class HarnessWebTests(unittest.TestCase):
                 identifier = client.post("/api/conversations", headers=headers).json()["id"]
                 path = f"/api/conversations/{identifier}"
                 with app.database.session() as db:
-                    from my_ai_agent.web.models import Conversation
+                    from meowagent.web.models import Conversation
                     key = f"{db.get(Conversation, identifier).user_id}:{identifier}"
                 harness = app.runtime.harness
                 item = harness.downloads.save(key, b"contents", "report.txt")

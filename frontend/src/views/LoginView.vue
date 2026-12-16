@@ -91,7 +91,7 @@ async function submit() {
             {{ busy ? '正在验证…' : '进入工作台' }}
           </button>
         </form>
-        <div class="login-note">账户由本机命令 <code>my-ai-agent-user create</code> 创建。</div>
+        <div class="login-note">账户由本机命令 <code>meowagent-user create</code> 创建。</div>
       </div>
     </section>
   </div>

@@ -1,12 +1,12 @@
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from my_ai_agent.Agents.context_archive import ContextArchive
-from my_ai_agent.Agents.core import init_agent
-from my_ai_agent.Agents.harness import Harness
-from my_ai_agent.LLM_init.model_catalog import DeepSeekModelCatalog
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.database import Database
+from meowagent.Agents.context_archive import ContextArchive
+from meowagent.Agents.core import init_agent
+from meowagent.Agents.harness import Harness
+from meowagent.LLM_init.model_catalog import DeepSeekModelCatalog
+from meowagent.web.config import Settings
+from meowagent.web.database import Database
 
 
 def chat(agent) -> None:

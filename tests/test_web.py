@@ -16,11 +16,11 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from sqlalchemy import select
 
-from my_ai_agent.LLM_init.deepseek_init import AgentChatDeepSeek
-from my_ai_agent.web.api.runs import RunStreamResponse
-from my_ai_agent.web.app import create_app
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.models import User
+from meowagent.LLM_init.deepseek_init import AgentChatDeepSeek
+from meowagent.web.api.runs import RunStreamResponse
+from meowagent.web.app import create_app
+from meowagent.web.config import Settings
+from meowagent.web.models import User
 
 PASSWORD = "testing-password-2026"
 
@@ -150,7 +150,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.post(search, json={"query": "docs"}).status_code, 401)
         self.login()
         self.assertEqual(self.client.post(search, json={"query": "docs"}).status_code, 403)
-        with patch("my_ai_agent.Tools.web_tools._apost", side_effect=[
+        with patch("meowagent.Tools.web_tools._apost", side_effect=[
             {"results": [{"title": "Docs", "url": url, "snippet": "Read the docs"}]},
             {"title": "Docs", "content": "x" * 16001},
         ]) as upstream:
@@ -372,7 +372,7 @@ class DeepSeekThinkingTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             "os.environ", {"DEEPSEEK_API_KEY": "offline-test-key", "DEEPSEEK_MODEL": "deepseek-flash"}
-        ), patch("my_ai_agent.LLM_init.deepseek_init.AgentChatDeepSeek", side_effect=create_test_model):
+        ), patch("meowagent.LLM_init.deepseek_init.AgentChatDeepSeek", side_effect=create_test_model):
             settings = Settings(_env_file=None, data_dir=Path(directory), cookie_secure=False)
             with TestClient(create_app(settings)) as client:
                 client.app.state.auth.set_password("tester", PASSWORD, create=True)

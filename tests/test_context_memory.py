@@ -11,14 +11,14 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from sqlalchemy import select
 
-from my_ai_agent.Agents.context_archive import ContextArchive
-from my_ai_agent.Agents.core import init_agent
-from my_ai_agent.LLM_init.deepseek_init import AgentChatDeepSeek
-from my_ai_agent.LLM_init.model_catalog import DeepSeekModelCatalog, ModelLimits
-from my_ai_agent.web.app import create_app
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.database import Database
-from my_ai_agent.web.models import ContextRecord
+from meowagent.Agents.context_archive import ContextArchive
+from meowagent.Agents.core import init_agent
+from meowagent.LLM_init.deepseek_init import AgentChatDeepSeek
+from meowagent.LLM_init.model_catalog import DeepSeekModelCatalog, ModelLimits
+from meowagent.web.app import create_app
+from meowagent.web.config import Settings
+from meowagent.web.database import Database
+from meowagent.web.models import ContextRecord
 
 
 LOG = "A" * 9000 + "早期唯一错误码" + "Z" * 9000
@@ -123,8 +123,8 @@ class ContextMemoryTests(unittest.TestCase):
         upstream.max_output_tokens = 1800
         with tempfile.TemporaryDirectory() as folder, patch.dict(
             "os.environ", {"DEEPSEEK_API_KEY": "offline-test-key", "DEEPSEEK_MODEL": "deepseek-flash"}
-        ), patch("my_ai_agent.Agents.core.TOOLS", [fixture_log]), patch(
-            "my_ai_agent.LLM_init.deepseek_init.AgentChatDeepSeek", side_effect=upstream.model,
+        ), patch("meowagent.Agents.core.TOOLS", [fixture_log]), patch(
+            "meowagent.LLM_init.deepseek_init.AgentChatDeepSeek", side_effect=upstream.model,
         ):
             settings = Settings(
                 _env_file=None, data_dir=Path(folder), cookie_secure=False,
@@ -200,8 +200,8 @@ class ContextMemoryTests(unittest.TestCase):
     def test_sync_agent_retries_only_the_model_on_context_overflow(self):
         upstream = ModelFixture()
         upstream.overflow_prompt = "触发窗口超限"
-        with tempfile.TemporaryDirectory() as folder, patch("my_ai_agent.Agents.core.TOOLS", [fixture_log]), patch(
-            "my_ai_agent.Agents.core.LLM_init",
+        with tempfile.TemporaryDirectory() as folder, patch("meowagent.Agents.core.TOOLS", [fixture_log]), patch(
+            "meowagent.Agents.core.LLM_init",
             return_value=upstream.model(model="deepseek-flash", api_key="offline-test-key"),
         ):
             settings = Settings(_env_file=None, data_dir=Path(folder))
@@ -229,8 +229,8 @@ class ContextMemoryTests(unittest.TestCase):
         upstream.empty_summary = True
         first = "甲" * 4500
         followup = "乙" * 4500
-        with tempfile.TemporaryDirectory() as folder, patch("my_ai_agent.Agents.core.TOOLS", []), patch(
-            "my_ai_agent.Agents.core.LLM_init",
+        with tempfile.TemporaryDirectory() as folder, patch("meowagent.Agents.core.TOOLS", []), patch(
+            "meowagent.Agents.core.LLM_init",
             return_value=upstream.model(model="deepseek-flash", api_key="offline-test-key"),
         ):
             database = Database(Settings(_env_file=None, data_dir=Path(folder)).database_url)
@@ -242,7 +242,7 @@ class ContextMemoryTests(unittest.TestCase):
                 )
                 config = {"configurable": {"thread_id": "cli"}}
                 agent.invoke({"messages": [{"role": "user", "content": first}]}, config)
-                with self.assertLogs("my_ai_agent.Agents.context", level="WARNING"):
+                with self.assertLogs("meowagent.Agents.context", level="WARNING"):
                     result = agent.invoke({"messages": [{"role": "user", "content": followup}]}, config)
                 self.assertEqual(result["messages"][0].content, first)
                 self.assertEqual(result["messages"][-1].content, "继续处理")

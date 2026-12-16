@@ -8,7 +8,7 @@ server {
 # Optional Linux elevation approval origin. The workbench origin and this
 # approval origin must use different hostnames. Proxy only the browser pages.
 # upstream agent_approval {
-#     server unix:/run/my-ai-agent/approval.sock;
+#     server unix:/run/meowagent/approval.sock;
 # }
 #
 # server {
@@ -32,7 +32,7 @@ server {
     ssl_certificate /etc/letsencrypt/live/agent.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/agent.example.com/privkey.pem;
 
-    root /srv/my-ai-agent/frontend/dist;
+    root /srv/meowagent/frontend/dist;
     index index.html;
     client_max_body_size 1m;
 

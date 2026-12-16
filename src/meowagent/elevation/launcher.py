@@ -121,7 +121,7 @@ def main():
             if address:
                 address.chmod(0o666)
             worker = subprocess.Popen(
-                [*prefix, sys.executable, "-I", "-m", "my_ai_agent.web.cli"],
+                [*prefix, sys.executable, "-I", "-m", "meowagent.web.cli"],
                 env=worker_env, cwd=args.workspace,
             )
             try:

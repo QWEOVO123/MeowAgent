@@ -15,12 +15,12 @@ from unittest.mock import patch
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
-from my_ai_agent.Agents import core
-from my_ai_agent.Tools import TOOLS
-from my_ai_agent.Tools.file_tools import (
+from meowagent.Agents import core
+from meowagent.Tools import TOOLS
+from meowagent.Tools.file_tools import (
     edit_file, find_files, list_directory, read_file, search_text, write_file,
 )
-from my_ai_agent.Tools.shell_tools import execute_shell
+from meowagent.Tools.shell_tools import execute_shell
 
 
 def python_command(source):

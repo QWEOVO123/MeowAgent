@@ -10,7 +10,7 @@ from .security import AuthService
 
 def serve():
     settings = Settings()
-    uvicorn.run("my_ai_agent.web.app:create_app", factory=True, host="127.0.0.1", port=settings.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")
+    uvicorn.run("meowagent.web.app:create_app", factory=True, host="127.0.0.1", port=settings.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")
 
 
 def manage_user():

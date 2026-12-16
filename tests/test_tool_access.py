@@ -12,9 +12,9 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import Field
 
-from my_ai_agent.web.app import create_app
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.services.tool_access import ToolAccess
+from meowagent.web.app import create_app
+from meowagent.web.config import Settings
+from meowagent.web.services.tool_access import ToolAccess
 
 
 ACCESS = "/api/tool-access"
@@ -128,9 +128,9 @@ class ToolAccessTests(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as folder,
-            patch("my_ai_agent.Agents.core.LLM_init", return_value=model),
-            patch("my_ai_agent.web.services.tool_access.mcp_request", side_effect=fixture) as transport,
-            patch("my_ai_agent.web.services.tool_access.APPROVAL_SECONDS", 8),
+            patch("meowagent.Agents.core.LLM_init", return_value=model),
+            patch("meowagent.web.services.tool_access.mcp_request", side_effect=fixture) as transport,
+            patch("meowagent.web.services.tool_access.APPROVAL_SECONDS", 8),
         ):
             settings = Settings(_env_file=None, data_dir=Path(folder), cookie_secure=False)
             with TestClient(create_app(settings)) as client, ThreadPoolExecutor(max_workers=1) as executor:
@@ -199,8 +199,8 @@ class ToolAccessTests(unittest.TestCase):
         ]))
         with (
             tempfile.TemporaryDirectory() as folder,
-            patch("my_ai_agent.Agents.core.LLM_init", return_value=model),
-            patch("my_ai_agent.Agents.harness.lsp_tool", return_value=lsp),
+            patch("meowagent.Agents.core.LLM_init", return_value=model),
+            patch("meowagent.Agents.harness.lsp_tool", return_value=lsp),
         ):
             settings = Settings(_env_file=None, data_dir=Path(folder), cookie_secure=False)
             with TestClient(create_app(settings)) as client:

@@ -10,8 +10,8 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk
 from starlette.websockets import WebSocketDisconnect
 
-from my_ai_agent.web.app import create_app
-from my_ai_agent.web.config import Settings
+from meowagent.web.app import create_app
+from meowagent.web.config import Settings
 
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -40,7 +40,7 @@ class ReminderTests(unittest.TestCase):
             }]),
             AIMessage(content="已完成并发出提醒。"),
         ]))
-        with tempfile.TemporaryDirectory() as folder, patch("my_ai_agent.Agents.core.LLM_init", return_value=model):
+        with tempfile.TemporaryDirectory() as folder, patch("meowagent.Agents.core.LLM_init", return_value=model):
             settings = Settings(_env_file=None, data_dir=Path(folder), cookie_secure=False)
             with TestClient(create_app(settings)) as client:
                 user_id, headers = login(client, "tester")
@@ -78,7 +78,7 @@ class ReminderTests(unittest.TestCase):
             }]),
             AIMessage(content="提醒已创建。"),
         ]))
-        with tempfile.TemporaryDirectory() as folder, patch("my_ai_agent.Agents.core.LLM_init", return_value=model):
+        with tempfile.TemporaryDirectory() as folder, patch("meowagent.Agents.core.LLM_init", return_value=model):
             settings = Settings(_env_file=None, data_dir=Path(folder), cookie_secure=False)
             with TestClient(create_app(settings)) as client:
                 user_id, headers = login(client, "tester")

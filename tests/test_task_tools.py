@@ -12,9 +12,9 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from my_ai_agent.Tools import execute_python, job_cancel, job_output, job_start, math_compute, sleep
-from my_ai_agent.Tools.jobs import JOBS
-from my_ai_agent.Tools.output import OutputBuffer
+from meowagent.Tools import execute_python, job_cancel, job_output, job_start, math_compute, sleep
+from meowagent.Tools.jobs import JOBS
+from meowagent.Tools.output import OutputBuffer
 from test_local_tools import python_command
 
 

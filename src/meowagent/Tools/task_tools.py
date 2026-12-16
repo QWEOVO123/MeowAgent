@@ -111,7 +111,7 @@ def _python_job(code, runtime, workdir, args, timeout_seconds, background):
         raise ValueError("无超时的 Python 任务请设置 background=true，再用 job_output 查询。")
     owner = _owner(runtime)
     directory = _working_directory(workdir)
-    script_dir = TemporaryDirectory(prefix="my-ai-agent-python-")
+    script_dir = TemporaryDirectory(prefix="meowagent-python-")
     try:
         script = Path(script_dir.name, "agent_script.py")
         script.write_bytes(source)

@@ -77,7 +77,7 @@ def elevate(tool, arguments, request_id):
         ).encode()).decode("ascii")
         if len(payload) > 24000:
             return {"ok": False, "error": "Windows 提权参数过长。"}
-        args = subprocess.list2cmdline(["-I", "-m", "my_ai_agent.elevation.windows", payload])
+        args = subprocess.list2cmdline(["-I", "-m", "meowagent.elevation.windows", payload])
         info = ShellExecuteInfo(
             cbSize=ctypes.sizeof(ShellExecuteInfo), fMask=0x40 | 0x100, lpVerb="runas",
             lpFile=sys.executable, lpParameters=args,

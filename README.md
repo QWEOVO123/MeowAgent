@@ -10,7 +10,7 @@
 
 ```powershell
 uv sync --locked
-uv run my-ai-agent-user create --username admin
+uv run meowagent-user create --username admin
 ```
 
 命令会以隐藏输入的方式询问密码，至少 12 位；没有默认账户或默认密码。
@@ -23,11 +23,11 @@ cd frontend
 npm ci
 npm run build
 cd ..
-uv run my-ai-agent-web
+uv run meowagent-web
 ```
 
 打开 <http://127.0.0.1:8000>。后端仅监听 `127.0.0.1`，构建后也能直接提供前端文件。
-如忘记密码，在本机执行 `uv run my-ai-agent-user reset-password --username admin`。
+如忘记密码，在本机执行 `uv run meowagent-user reset-password --username admin`。
 
 前端开发时，在项目根目录启动后端，再在 `frontend/` 中运行 `npm run dev`。
 访问 Vite 输出的本机地址，`/api` 自动代理到 8000 端口。
@@ -63,12 +63,12 @@ uv sync --locked
 在项目根目录的 `.env` 文件中配置 `DEEPSEEK_API_KEY`，然后运行：
 
 ```powershell
-uv run my-ai-agent
+uv run meowagent
 ```
 
-也可以使用 `uv run python -m my_ai_agent`，或保留原来的 `uv run python src/main.py`。
+也可以使用 `uv run python -m meowagent`，或保留原来的 `uv run python src/main.py`。
 输入 `exit` 退出。当前命令入口运行带工具和会话记忆的 Agent；Agent 工厂位于
-`my_ai_agent.Agents.core.init_agent`。
+`meowagent.Agents.core.init_agent`。
 
 ## 内置工具
 
@@ -92,7 +92,7 @@ Web 的「设置与工具」会显示当前账号可调用的工具。CLI 默认
 
 ### 管理员权限
 
-用 `python -I -m my_ai_agent.elevation.launcher` 启动网页工作台和审批助手。Agent 用 `elevated_tool_request` 申请一次目录查询、文件读写、Shell、Python 或固定步骤的工作流。网页提示会打开独立审批页，展示本次实际参数。审批有效两分钟，每次只能执行一次。执行结果随后回到对话。
+用 `python -I -m meowagent.elevation.launcher` 启动网页工作台和审批助手。Agent 用 `elevated_tool_request` 申请一次目录查询、文件读写、Shell、Python 或固定步骤的工作流。网页提示会打开独立审批页，展示本次实际参数。审批有效两分钟，每次只能执行一次。执行结果随后回到对话。
 提交时设置 `background=true` 可先取得任务 ID，再用 `elevated_job_output` 查询状态和结果。
 
 部署时生成独立的长随机审批密钥，只把 SHA-256 的十六进制摘要写入 `--approval-key-hash-file` 指定的文件。原始密钥由管理员保管，在独立审批页输入。可用下面的命令从终端安全输入密钥并得到摘要。
@@ -101,17 +101,17 @@ Web 的「设置与工具」会显示当前账号可调用的工具。CLI 默认
 
 **Windows** 从普通桌面启动，不需要新建 Windows 账户。审批地址默认是 `http://localhost:8765`，独立于工作台的 `http://127.0.0.1:8000`。批准后，Windows 用 `runas` 启动一次性助手并按系统策略显示 UAC。启动提权助手前会检查 Python 环境与包的安装权限。请使用管理员维护的安装目录和非 editable 安装。
 
-    python -I -m my_ai_agent.elevation.launcher --approval-key-hash-file C:\path\to\approval.sha256
+    python -I -m meowagent.elevation.launcher --approval-key-hash-file C:\path\to\approval.sha256
 
 Windows 两个进程沿用同一个登录账号，操作系统授权由 UAC 提供。当前 Windows 启动器使用普通令牌启动。
 
-**Linux 无界面服务器** 从 root 控制的 Python 安装启动，例如 `/opt/my-ai-agent/venv`。预先创建无 sudo 权限的专用普通账号并授予其工作目录和 Web 数据目录的读写权限。审批密钥摘要和 Unix socket 的父目录由 root 管理，摘要文件只允许 root 读写。通过独立的 HTTPS 域名代理 socket 的 `/approve/` 路由。
+**Linux 无界面服务器** 从 root 控制的 Python 安装启动，例如 `/opt/meowagent/venv`。预先创建无 sudo 权限的专用普通账号并授予其工作目录和 Web 数据目录的读写权限。审批密钥摘要和 Unix socket 的父目录由 root 管理，摘要文件只允许 root 读写。通过独立的 HTTPS 域名代理 socket 的 `/approve/` 路由。
 
-    nohup /opt/my-ai-agent/venv/bin/python -I -m my_ai_agent.elevation.launcher \
+    nohup /opt/meowagent/venv/bin/python -I -m meowagent.elevation.launcher \
         --worker-user agent-worker --workspace /srv/agent-workspace \
-        --approval-key-hash-file /etc/my-ai-agent/approval.sha256 \
-        --approval-socket /run/my-ai-agent/approval.sock \
-        --approval-url https://approve.example.com > /var/log/my-ai-agent.log 2>&1 &
+        --approval-key-hash-file /etc/meowagent/approval.sha256 \
+        --approval-socket /run/meowagent/approval.sock \
+        --approval-url https://approve.example.com > /var/log/meowagent.log 2>&1 &
 
 Linux 工具进程以专用账号运行，并清除附加组和 capabilities，启用 `no_new_privs`。提权文件操作使用绝对路径，验证文件版本和路径所有权。审批任意 Shell 或 Python 内容会以管理员权限执行该内容，命令中引用的脚本和依赖也应来自受信任位置。
 
@@ -136,7 +136,7 @@ MCP 的 HTTP 端点使用无需额外授权头的连接。URL 不含凭据、查
 
 ## 项目结构
 
-应用源码位于 `src/my_ai_agent/`，避免与第三方 `langchain` 包重名。
+应用源码位于 `src/meowagent/`，避免与第三方 `langchain` 包重名。
 `Agents/` 存放 Agent，`LLM_init/` 初始化模型，`Tools/` 定义工具，
 `Prompts/system.md` 存放系统提示词。
 

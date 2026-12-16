@@ -10,11 +10,11 @@ import httpx
 import httpx2
 from fastapi.testclient import TestClient
 
-from my_ai_agent.LLM_init.deepseek_init import AgentChatDeepSeek
-from my_ai_agent.Tools import http_request, web_fetch, web_search
-from my_ai_agent.web.app import create_app
-from my_ai_agent.web.config import Settings
-from my_ai_agent.web.models import Attachment
+from meowagent.LLM_init.deepseek_init import AgentChatDeepSeek
+from meowagent.Tools import http_request, web_fetch, web_search
+from meowagent.web.app import create_app
+from meowagent.web.config import Settings
+from meowagent.web.models import Attachment
 from test_task_tools import runtime_for
 
 
@@ -32,9 +32,9 @@ class RawHttpTests(unittest.TestCase):
         args = {"runtime": runtime_for("owner"), "url": "https://api.github.com/repos/demo/test",
                 "headers": {"Accept": "application/vnd.github+json"}, "max_chars": 15}
         with patch.dict("os.environ", {"AGENT_HTTP_BEARER_TOKENS": '{"https://api.github.com":"fixture-token"}'}), patch(
-            "my_ai_agent.Tools.http_tools.socket.getaddrinfo", return_value=[address],
+            "meowagent.Tools.http_tools.socket.getaddrinfo", return_value=[address],
         ), patch(
-            "my_ai_agent.Tools.http_tools.httpx.Client",
+            "meowagent.Tools.http_tools.httpx.Client",
             side_effect=lambda **kwargs: native_client(transport=httpx.MockTransport(upstream), **kwargs),
         ):
             first = http_request.invoke(args)
@@ -53,7 +53,7 @@ class RawHttpTests(unittest.TestCase):
 
     def test_rejects_nonpublic_dns_targets(self):
         address = (2, 1, 6, "", ("127.0.0.1", 443))
-        with patch("my_ai_agent.Tools.http_tools.socket.getaddrinfo", return_value=[address]):
+        with patch("meowagent.Tools.http_tools.socket.getaddrinfo", return_value=[address]):
             response = http_request.invoke({"runtime": runtime_for("owner"), "url": "https://public.example"})
         self.assertFalse(response["ok"])
         self.assertIn("公开地址", response["error"])
@@ -73,10 +73,10 @@ class WebToolsTests(unittest.IsolatedAsyncioTestCase):
 
         sync_client, async_client = httpx.Client, httpx.AsyncClient
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "offline-test-key"}), patch(
-            "my_ai_agent.Tools.web_tools.httpx.Client",
+            "meowagent.Tools.web_tools.httpx.Client",
             side_effect=lambda **kwargs: sync_client(transport=httpx.MockTransport(upstream), **kwargs),
         ), patch(
-            "my_ai_agent.Tools.web_tools.httpx.AsyncClient",
+            "meowagent.Tools.web_tools.httpx.AsyncClient",
             side_effect=lambda **kwargs: async_client(transport=httpx.MockTransport(upstream), **kwargs),
         ):
             found = web_search.invoke({"query": " SDK documentation ", "count": 2})
@@ -145,8 +145,8 @@ class AttachmentsIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.dict(
             "os.environ", {"DEEPSEEK_API_KEY": "offline-test-key", "DEEPSEEK_MODEL": "deepseek-flash"}
         ), patch(
-            "my_ai_agent.web.services.attachments.httpx", file_http,
-        ), patch("my_ai_agent.LLM_init.deepseek_init.AgentChatDeepSeek", side_effect=test_model):
+            "meowagent.web.services.attachments.httpx", file_http,
+        ), patch("meowagent.LLM_init.deepseek_init.AgentChatDeepSeek", side_effect=test_model):
             settings = Settings(_env_file=None, data_dir=Path(folder), cookie_secure=False)
             with TestClient(create_app(settings)) as client:
                 for username in ("tester", "other"):
@@ -258,7 +258,7 @@ class MediaTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as folder, patch.dict(
             "os.environ", {"DEEPSEEK_API_KEY": "offline-test-key"},
-        ), patch("my_ai_agent.web.api.media.httpx", media_http):
+        ), patch("meowagent.web.api.media.httpx", media_http):
             settings = Settings(_env_file=None, data_dir=Path(folder), cookie_secure=False)
             with TestClient(create_app(settings)) as client:
                 self.assertEqual(client.post("/api/media/speech", json={"text": "回答"}).status_code, 401)
