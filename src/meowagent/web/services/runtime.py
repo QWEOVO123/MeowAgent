@@ -14,12 +14,14 @@ from ...Agents.context import COMPACTION_TAG
 from ...Agents.context_archive import ContextArchive, describe_message
 from ...Agents.core import init_agent
 from ...Agents.harness import Harness
-from ...LLM_init.deepseek_init import DEFAULT_REASONING_EFFORT, OutputMode, ReasoningEffort
+from ...LLM_init.deepseek_init import DEFAULT_REASONING_EFFORT, ReasoningEffort
+from ...LLM_init.providers import CURRENT, Selection
+from ..api.providers import resolve
 from ...LLM_init.model_catalog import DeepSeekModelCatalog
 from ...Tools.jobs import JOBS
 from ...deepseek_api import ATTACHMENT_REFERENCES, DeepSeekError
 from ...redaction import redact_secrets
-from ..models import Attachment, ContextRecord, Message, MessageProgress, MessageReasoning, MessageUsage, Run
+from ..models import HarnessRecord, Attachment, ContextRecord, Message, MessageProgress, MessageReasoning, MessageUsage, Run
 from ..schemas import ConversationOutput, attachment_output, message_output
 from .conversations import ConversationService
 
@@ -57,36 +59,35 @@ class AgentRuntime:
         )
         self.scheduler = asyncio.create_task(self._schedule_loop())
         self.background = set()
-        self.agents = {}
-        self.agent_lock = asyncio.Lock()
         self.guard = asyncio.Lock()
         self.active = {}
 
-    async def get_agent(self, effort: ReasoningEffort, output_mode: OutputMode):
-        key = (effort, output_mode)
-        async with self.agent_lock:
-            if key not in self.agents:
-                if self.agent_factory is not None:
-                    agent = await asyncio.to_thread(self.agent_factory, self.checkpointer)
-                else:
-                    agent = await asyncio.to_thread(
-                        init_agent, checkpointer=self.checkpointer, probe=False,
-                        reasoning_effort=effort, output_mode=output_mode,
-                        archive=self.archive, context_token_budget=self.settings.context_token_budget,
-                        context_keep_tokens=self.settings.context_keep_tokens, model_catalog=self.model_catalog,
-                        harness=self.harness,
-                    )
-                self.agents[key] = agent
-            return self.agents[key]
+    async def get_agent(self, effort):
+        if self.agent_factory is not None:
+            return await asyncio.to_thread(self.agent_factory, self.checkpointer)
+        return await asyncio.to_thread(
+            init_agent, checkpointer=self.checkpointer, probe=False, reasoning_effort=effort,
+            archive=self.archive, context_token_budget=self.settings.context_token_budget,
+            context_keep_tokens=self.settings.context_keep_tokens, model_catalog=self.model_catalog,
+            harness=self.harness,
+        )
 
     async def start(
         self, user_id, conversation_id, content, effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-        attachment_ids=(), output_mode: OutputMode = "text", *, scheduled=False,
+        attachment_ids=(), *, selection=None, scheduled=False,
     ):
         content = content.strip()
         if not content and not attachment_ids:
             raise HTTPException(422, "消息不能为空。")
-        if attachment_ids and os.getenv("DEEPSEEK_MODEL", "deepseek-flash") != "deepseek-flash":
+        thread_id = f"{user_id}:{conversation_id}"
+        if selection is None:
+            saved = self.harness.store.read(thread_id, "model_selection")
+            selection = Selection(**saved) if saved else Selection(reasoning_effort=effort)
+        else:
+            selection = Selection.model_validate(selection.model_dump())
+        effort = selection.reasoning_effort
+        policy = await asyncio.to_thread(resolve, self.database, self.settings, user_id, selection)
+        if attachment_ids and (policy.endpoint or os.getenv("DEEPSEEK_MODEL", "deepseek-flash") != "deepseek-flash"):
             raise HTTPException(422, "附件问答需要 deepseek-flash。")
         async with self.guard:
             with self.database.session() as db:
@@ -106,7 +107,8 @@ class AgentRuntime:
                 db.flush()
                 if attachment_ids:
                     self.attachments.bind(db, conversation_id, user_message.id, attachment_ids)
-                thread_id = f"{user_id}:{conversation_id}"
+                db.merge(HarnessRecord(thread_id=thread_id, kind="model_selection", id="current",
+                                       conversation_id=conversation_id, data=selection.model_dump_json()))
                 archived_input = HumanMessage(content=content, additional_kwargs={"attachment_ids": attachment_ids})
                 db.add(ContextRecord(
                     thread_id=thread_id, id=user_message.id, conversation_id=conversation_id, kind="user",
@@ -122,7 +124,7 @@ class AgentRuntime:
                     "id": run.id, "message_id": reply.id, "executing": False,
                     "stream_queue": asyncio.Queue(),
                     "user_message_id": user_message.id, "thread_id": thread_id, "cancelled": False,
-                    "attachment_ids": attachment_ids, "output_mode": output_mode, "user_id": user_id,
+                    "attachment_ids": attachment_ids, "policy": policy, "user_id": user_id,
                     "input": {
                         **message_output(user_message),
                         "attachments": [attachment_output(db.get(Attachment, item)) for item in attachment_ids],
@@ -230,17 +232,15 @@ class AgentRuntime:
         usage_by_call = {}
         usage = None
         references_token = None
-        output_mode = handle["output_mode"]
-        json_segments = {}
-        final_model_id = ""
-        final_finish_reason = None
+        policy = handle["policy"]
+        policy_token = CURRENT.set(policy)
         try:
             if handle["cancelled"]:
                 raise asyncio.CancelledError()
-            agent = await self.get_agent(effort, output_mode)
+            agent = await self.get_agent(effort)
             attachment_ids = handle["attachment_ids"]
             user_message = {"role": "user", "content": content, "id": handle["user_message_id"]}
-            if self.attachments and os.getenv("DEEPSEEK_MODEL", "deepseek-flash") == "deepseek-flash":
+            if not policy.endpoint and self.attachments and os.getenv("DEEPSEEK_MODEL", "deepseek-flash") == "deepseek-flash":
                 if attachment_ids:
                     emit({"type": "attachment.preparing"})
                 references = await self.attachments.references(conversation_id, attachment_ids)
@@ -255,7 +255,7 @@ class AgentRuntime:
                 )
             async for event in agent.astream_events(
                 {"messages": [user_message]},
-                config={"configurable": {"thread_id": handle["thread_id"]}, "recursion_limit": 64},
+                config={"configurable": {"thread_id": handle["thread_id"]}, "recursion_limit": 64, "callbacks": [policy.budget]},
                 version="v2",
             ):
                 kind = event["event"]
@@ -268,14 +268,13 @@ class AgentRuntime:
                     model_id = str(event.get("run_id", ""))
                     streamed = kind == "on_chat_model_stream"
                     chunk = data.get("chunk") if streamed else data.get("output")
-                    if output_mode == "json":
-                        final_model_id = model_id
-                        if not streamed:
-                            final_finish_reason = getattr(chunk, "response_metadata", {}).get("finish_reason")
                     tokens = getattr(chunk, "usage_metadata", None)
                     if tokens:
                         usage_by_call[model_id] = tokens
                     fragment = getattr(chunk, "additional_kwargs", {}).get("reasoning_content")
+                    if not fragment:
+                        fragment = "".join(block.get("reasoning", "") for block in getattr(chunk, "content_blocks", [])
+                                           if block.get("type") == "reasoning" and isinstance(block.get("reasoning"), str))
                     if effort != "none" and isinstance(fragment, str) and fragment and (streamed or model_id not in streamed_reasoning):
                         separator = "\n\n" if reasoning and model_id not in streamed_reasoning else ""
                         streamed_reasoning.add(model_id)
@@ -288,11 +287,8 @@ class AgentRuntime:
                         if block.get("type") == "text" and block.get("text"):
                             streamed_text.add(model_id)
                             delta = public_data(block["text"])
-                            if output_mode == "json":
-                                json_segments.setdefault(model_id, []).append(block["text"])
-                            else:
-                                text.append(delta)
-                                emit({"type": "message.delta", "text": delta})
+                            text.append(delta)
+                            emit({"type": "message.delta", "text": delta})
                 elif kind == "on_tool_start":
                     if text:
                         step = redact_secrets("".join(text).strip())
@@ -317,18 +313,8 @@ class AgentRuntime:
                     item = tools.setdefault(tool_id, {"id": tool_id, "name": event["name"], "input": None})
                     item.update(output=public_data(output), status="failed" if failed else "completed", finished_at=time.time())
                     emit({"type": "tool.completed", "tool": item.copy()})
-            if output_mode == "json":
-                try:
-                    if final_finish_reason == "length":
-                        raise ValueError("truncated")
-                    result = json.loads(redact_secrets("".join(json_segments.get(final_model_id, []))))
-                    if not isinstance(result, dict):
-                        raise ValueError("expected object")
-                    formatted = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
-                except (ValueError, RecursionError) as exc:
-                    raise DeepSeekError("模型没有返回完整的 JSON 对象。请调整提示词后重试。") from exc
-                text.append(formatted)
-                emit({"type": "message.delta", "text": formatted})
+            with policy.budget.lock:
+                usage_by_call.update(policy.budget.usage)
             if usage_by_call:
                 counts = list(usage_by_call.values())
                 hits = [entry.get("input_token_details", {}).get("cache_read") for entry in counts]
@@ -347,8 +333,12 @@ class AgentRuntime:
             error = str(exc)
         except Exception as exc:
             status = "failed"
-            error = public_data(str(exc))
+            detail = str(exc)
+            if policy.endpoint:
+                detail = detail.replace(policy.endpoint.key.get_secret_value(), "[已隐藏]")
+            error = public_data(detail)
         finally:
+            CURRENT.reset(policy_token)
             if references_token is not None:
                 ATTACHMENT_REFERENCES.reset(references_token)
             for item in tools.values():

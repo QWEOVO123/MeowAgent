@@ -21,6 +21,13 @@ class Database:
 
     def initialize(self):
         Base.metadata.create_all(self.engine)
+        # create_all leaves existing SQLite tables unchanged.
+        with self.engine.begin() as conn:
+            columns = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(model_providers)")}
+            if columns and "native_tool_search" not in columns:
+                conn.exec_driver_sql(
+                    "ALTER TABLE model_providers ADD COLUMN native_tool_search BOOLEAN NOT NULL DEFAULT 0"
+                )
 
     @contextmanager
     def session(self):

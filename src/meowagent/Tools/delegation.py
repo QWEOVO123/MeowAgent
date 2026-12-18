@@ -14,6 +14,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from ..Agents.harness_store import root_key, thread_key
 from ..LLM_init.deepseek_init import DEFAULT_REASONING_EFFORT, ReasoningEffort
+from ..LLM_init.providers import CURRENT
 from ..redaction import redact_secrets
 from ._common import tool_errors
 from .jobs import JOBS, validate_seconds
@@ -70,12 +71,16 @@ class Delegation:
                 raise ValueError("子智能体名称需以小写字母开头，只能使用小写英文字母、数字和连字符。")
             if any(item.owner == owner and item.name == name for item in self.children.values()):
                 raise ValueError("该会话已有同名子智能体。")
+            if policy := CURRENT.get():
+                policy.budget.reserve_child()
+                effort = policy.child_effort
             child = Child(child_id, owner, name, workspace_path("."), effort)
             self.children[child.id] = child
-            self.executor.submit(self._run, child, [*seed, message])
+            self.executor.submit(self._run, CURRENT.get(), child, [*seed, message])
             return child.summary()
 
-    def _run(self, child, messages):
+    def _run(self, policy, child, messages):
+        token = CURRENT.set(policy)
         workspace = WORKSPACE.set(child.cwd)
         result = ""
         status = "completed"
@@ -84,7 +89,8 @@ class Delegation:
                 if child.agent is None:
                     child.agent = self.factory(child.effort, child.checkpointer)
                 chunks = child.agent.stream(
-                    {"messages": messages}, {"configurable": {"thread_id": child.thread}, "recursion_limit": 50},
+                    {"messages": messages}, {"configurable": {"thread_id": child.thread}, "recursion_limit": 50,
+                                             "callbacks": [policy.budget] if policy else []},
                     stream_mode="values",
                 )
                 with_chunks = iter(chunks)
@@ -98,9 +104,15 @@ class Delegation:
                 finally:
                     chunks.close()
         except Exception as error:
-            status, result = "failed", redact_secrets(str(error))
+            detail = str(error)
+            if policy and policy.endpoint:
+                detail = detail.replace(policy.endpoint.key.get_secret_value(), "[已隐藏]")
+            status, result = "failed", redact_secrets(detail)
         finally:
             WORKSPACE.reset(workspace)
+            CURRENT.reset(token)
+            if policy:
+                child.agent = None
             with self.condition:
                 child.status = "cancelled" if child.cancel.is_set() else status
                 child.result = redact_secrets(result)[:12000]
@@ -120,12 +132,16 @@ class Delegation:
                 raise ValueError("子智能体当前仍在执行。请通过 wait_agent 等待完成后发送后续任务。")
             if self.closed or sum(item.status == "running" for item in self.children.values()) >= 8:
                 raise ValueError("子智能体忙，请稍后发送。")
+            if policy := CURRENT.get():
+                if not policy.budget.selection.multi_agent:
+                    raise ValueError("多智能体模式未开启。")
+                effort = policy.child_effort
             if child.effort != effort:
                 child.effort = effort
                 child.agent = None
             child.status, child.result = "running", ""
             child.cancel.clear()
-            self.executor.submit(self._run, child, [prompt])
+            self.executor.submit(self._run, CURRENT.get(), child, [prompt])
             return child.summary()
 
     def list(self, owner):
@@ -176,6 +192,8 @@ def seed_messages(messages):
 
 
 def current_effort(runtime: ToolRuntime) -> ReasoningEffort:
+    if policy := CURRENT.get():
+        return policy.child_effort
     return runtime.config.get("configurable", {}).get("reasoning_effort", DEFAULT_REASONING_EFFORT)
 
 
@@ -183,23 +201,25 @@ def delegation_tools(pool):
     @tool
     @tool_errors
     def subagent(prompt: str, runtime: ToolRuntime, name: str = "") -> dict:
-        """启动使用主智能体当前思考档位的子智能体，立即返回 ID。并行任务应负责不同文件或不同 worktree。"""
+        """启动使用本轮指定思考档位的子智能体，立即返回 ID。并行任务应负责不同文件或不同 worktree。"""
         return {"ok": True, **pool.start(thread_key(runtime), prompt, name, current_effort(runtime))}
 
     @tool
     @tool_errors
     def subagent_fork(prompt: str, runtime: ToolRuntime, name: str = "") -> dict:
-        """带着当前会话最近的文字上下文启动子智能体，沿用主智能体当前思考档位。"""
+        """带着当前会话最近的文字上下文启动子智能体，沿用本轮指定思考档位。"""
         return {"ok": True, **pool.start(
             thread_key(runtime), prompt, name, current_effort(runtime), seed_messages(runtime.state.get("messages", [])),
         )}
 
     @tool
     def list_subagent_models(runtime: ToolRuntime) -> dict:
-        """列出子智能体使用的模型及其从主智能体继承的当前思考档位。"""
+        """列出子智能体使用的模型及其本轮指定的思考档位。"""
         import os
+        policy = CURRENT.get()
+        name = policy.endpoint.model if policy and policy.endpoint else os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
         return {
-            "ok": True, "models": [os.getenv("DEEPSEEK_MODEL", "deepseek-flash")],
+            "ok": True, "models": [name],
             "reasoning_effort": current_effort(runtime),
         }
 
@@ -211,7 +231,7 @@ def delegation_tools(pool):
     @tool
     @tool_errors
     def send_message(agent_id: str, message: str, runtime: ToolRuntime) -> dict:
-        """给已完成的子智能体发送后续任务，保留其会话并使用主智能体当前思考档位。"""
+        """给已完成的子智能体发送后续任务，保留其会话并使用本轮指定思考档位。"""
         return {"ok": True, **pool.send(thread_key(runtime), agent_id, message, current_effort(runtime))}
 
     @tool

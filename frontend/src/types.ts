@@ -18,9 +18,34 @@ export interface ToolTrace {
   started_at?: number
   finished_at?: number
 }
-export type ReasoningEffort = 'none' | 'low' | 'high' | 'max'
+export type ReasoningEffort =
+  'auto' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export const DEFAULT_REASONING_EFFORT: ReasoningEffort = 'high'
-export type OutputMode = 'text' | 'json'
+export interface RunOptions {
+  provider_id: string
+  model_id: string
+  reasoning_effort: ReasoningEffort
+  child_effort: ReasoningEffort
+  multi_agent: boolean
+  max_calls: number
+  max_children: number
+  token_limit: number | null
+}
+export interface ModelInfo {
+  attachments?: boolean
+  id: string
+  model: string
+  levels: ReasoningEffort[]
+}
+export interface Provider {
+  native_tool_search: boolean
+  id: string
+  name: string
+  protocol: 'responses' | 'chat' | 'anthropic'
+  base_url: string
+  models: ModelInfo[]
+  manual: string[]
+}
 
 export interface Attachment {
   id: string

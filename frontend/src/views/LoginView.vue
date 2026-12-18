@@ -39,7 +39,7 @@ async function submit() {
       <div class="login-story-body">
         <span class="eyebrow">本机运行</span>
         <h1>读文件、跑命令、查资料，<br />都在这台电脑上。</h1>
-        <p class="login-story-copy">会话记录、工具输出和附件都留在本地目录，不上传到别处。</p>
+        <p class="login-story-copy">历史记录保存在本机。对话和相关工具结果会发送给所选模型供应商。</p>
         <ul class="login-facts">
           <li><i />仅监听 127.0.0.1</li>
           <li><i />单账户，没有默认密码</li>

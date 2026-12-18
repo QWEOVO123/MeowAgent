@@ -16,6 +16,7 @@ from langgraph.constants import TAG_NOSTREAM
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command
 from openai import APIError, BadRequestError
+from anthropic import APIError as AnthropicError, BadRequestError as AnthropicBadRequest
 
 from .context_archive import CHECKPOINT_PREFIX, describe_message, thread_id_from
 from ..redaction import redact_secrets
@@ -134,7 +135,7 @@ def _summary_text(response):
 
 
 def _is_context_overflow(error):
-    return error.code in {"context_length_exceeded", "context_window_exceeded"} or any(
+    return getattr(error, "code", None) in {"context_length_exceeded", "context_window_exceeded"} or any(
         item in str(error).lower() for item in (
             "maximum context length", "context length exceeded", "context window exceeded",
             "exceeds the context window", "exceed the context window",
@@ -202,10 +203,11 @@ class ContextMiddleware(AgentMiddleware[ContextState]):
 
     def _summary_model(self, request):
         model = request.model
-        options = dict(getattr(model, "model_kwargs", {}))
-        options.pop("response_format", None)
-        model = model.model_copy(update={"model_kwargs": options, "reasoning_effort": None})
-        return model.bind(max_tokens=self.summary_max_tokens, extra_body={"thinking": {"type": "disabled"}})
+        from langchain_deepseek import ChatDeepSeek
+        if isinstance(model, ChatDeepSeek):
+            model = model.model_copy(update={"reasoning_effort": None})
+            return model.bind(max_tokens=self.summary_max_tokens, extra_body={"thinking": {"type": "disabled"}})
+        return model.bind(max_tokens=self.summary_max_tokens)
 
     def _summary_batches(self, prepared):
         return _history_batches(prepared.summary_input, min(max(8000, self.budget // 2), 60000))
@@ -219,7 +221,7 @@ class ContextMiddleware(AgentMiddleware[ContextState]):
             summarizer = self._summary_model(request)
             for batch in self._summary_batches(prepared):
                 summary = _summary_text(summarizer.invoke(_summary_request(summary, batch), config=SUMMARY_CONFIG))
-        except (APIError, ValueError) as error:
+        except (APIError, AnthropicError, ValueError) as error:
             logger.warning("Context summary unavailable (%s)", type(error).__name__)
             return PreparedContext(prepared.messages)
         return self._finalize_summary(prepared, summary)
@@ -233,7 +235,7 @@ class ContextMiddleware(AgentMiddleware[ContextState]):
             summarizer = self._summary_model(request)
             for batch in self._summary_batches(prepared):
                 summary = _summary_text(await summarizer.ainvoke(_summary_request(summary, batch), config=SUMMARY_CONFIG))
-        except (APIError, ValueError) as error:
+        except (APIError, AnthropicError, ValueError) as error:
             logger.warning("Context summary unavailable (%s)", type(error).__name__)
             return PreparedContext(prepared.messages)
         return self._finalize_summary(prepared, summary)
@@ -263,7 +265,7 @@ class ContextMiddleware(AgentMiddleware[ContextState]):
         prepared = self._build(request)
         try:
             response = handler(request.override(messages=prepared.messages))
-        except BadRequestError as error:
+        except (BadRequestError, AnthropicBadRequest) as error:
             if not _is_context_overflow(error):
                 raise
             retry = self._build(request, force=True)
@@ -281,7 +283,7 @@ class ContextMiddleware(AgentMiddleware[ContextState]):
         prepared = await self._abuild(request)
         try:
             response = await handler(request.override(messages=prepared.messages))
-        except BadRequestError as error:
+        except (BadRequestError, AnthropicBadRequest) as error:
             if not _is_context_overflow(error):
                 raise
             retry = await self._abuild(request, force=True)

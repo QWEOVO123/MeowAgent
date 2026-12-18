@@ -3,9 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Plus,
-  AudioLines,
   MessagesSquare,
-  Search,
   Settings2,
   LogOut,
   MoreHorizontal,
@@ -100,20 +98,6 @@ async function confirm(value: string) {
       <MessagesSquare :size="16" />对话<span class="nav-count">{{
         chat.conversations.length
       }}</span>
-    </RouterLink>
-    <RouterLink
-      to="/search"
-      :class="['nav-item', { active: route.path === '/search' }]"
-      @click="mobileOpen = false"
-    >
-      <Search :size="16" />网页搜索
-    </RouterLink>
-    <RouterLink
-      to="/media"
-      :class="['nav-item', { active: route.path === '/media' }]"
-      @click="mobileOpen = false"
-    >
-      <AudioLines :size="16" />识别
     </RouterLink>
     <div class="nav-label">最近</div>
     <nav class="conversation-list" aria-label="历史会话">

@@ -22,7 +22,7 @@ async def run(conversation_id: str, payload: RunInput, request: Request, context
     stream = await request.app.state.runtime.start(
         context.user_id, conversation_id, payload.content, payload.reasoning_effort,
         tuple(dict.fromkeys(str(item) for item in payload.attachment_ids)),
-        payload.output_mode,
+        selection=payload,
     )
     return RunStreamResponse(stream, media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 

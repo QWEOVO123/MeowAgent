@@ -67,8 +67,6 @@ class ModelFixture:
         elif messages[-1].get("tool_call_id") == "recall-call":
             match = json.loads(prompt)["matches"][0]
             answer = self.tool_call("context_read", "read-call", {"record_id": match["id"]})
-        elif payload.get("response_format") == {"type": "json_object"}:
-            answer = {"content": json.dumps({"result": "继续处理"}, ensure_ascii=False)}
         else:
             answer = {"content": "继续处理"}
 
@@ -148,14 +146,14 @@ class ContextMemoryTests(unittest.TestCase):
                 self.assertNotIn("早期唯一错误码", json.dumps(pruned, ensure_ascii=False))
                 self.assertFalse(any(not item.get("tools") for item in upstream.requests))
 
-                output = self.send(client, path, headers, "乙" * 4600, output_mode="json")
+                output = self.send(client, path, headers, "乙" * 6800)
                 self.assertNotIn(SUMMARY, output)
                 self.assertIn(SUMMARY, upstream.requests[-1]["messages"][1]["content"])
                 self.assertFalse(upstream.requests[-2].get("tools"))
                 self.assertIsNone(upstream.requests[-2].get("response_format"))
                 self.assertEqual(upstream.requests[-2]["thinking"], {"type": "disabled"})
                 self.assertEqual(upstream.requests[-2]["max_tokens"], 1800)
-                self.assertEqual(upstream.requests[-1]["response_format"], {"type": "json_object"})
+                self.assertNotIn("response_format", upstream.requests[-1])
                 self.assertEqual(upstream.model_requests, 1)
 
                 history = client.get(path).json()["messages"]
@@ -258,9 +256,9 @@ class ContextMemoryTests(unittest.TestCase):
         })
         return {"X-CSRF-Token": response.json()["csrf_token"]}
 
-    def send(self, client, path, headers, content, *, output_mode="text"):
+    def send(self, client, path, headers, content):
         response = client.post(path + "/runs", headers=headers, json={
-            "content": content, "reasoning_effort": "high", "output_mode": output_mode,
+            "content": content, "reasoning_effort": "high",
         })
         self.assertIn("event: run.completed", response.text, response.text[-1200:])
         return response.text

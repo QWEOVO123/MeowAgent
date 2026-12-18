@@ -152,7 +152,7 @@
   color: var(--faint);
 }
 
-/* Settings / media ------------------------------------------------------ */
+/* Settings ------------------------------------------------------ */
 .settings-scroll {
   flex: 1;
   min-height: 0;
@@ -356,91 +356,6 @@
 .theme-switch button[aria-pressed='true'] {
   background: var(--paper-2);
   color: var(--ink);
-}
-
-/* Media recognition ----------------------------------------------------- */
-.media-modes {
-  display: flex;
-  gap: 6px;
-}
-.media-form {
-  display: grid;
-  gap: 8px;
-  max-width: 460px;
-}
-.media-form label {
-  font-size: 11.5px;
-  color: var(--ink-2);
-}
-.media-form p {
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--faint);
-}
-.media-form input[type='file'] {
-  display: none;
-}
-.file-pick {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 4px 6px 4px 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--card);
-}
-.file-pick-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.media-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-.media-result-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.media-result-heading h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-.media-page h3 {
-  margin: 14px 0 5px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  font-weight: 500;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.media-page h3 span {
-  color: var(--faint);
-  text-transform: none;
-  letter-spacing: 0;
-}
-.media-page pre,
-.media-result > pre {
-  max-height: 420px;
-  margin: 0;
-  padding: 11px 13px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--card);
-  font-size: 12px;
-  line-height: 1.75;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* Dialogs --------------------------------------------------------------- */

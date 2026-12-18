@@ -1,5 +1,5 @@
 import os
-from typing import Literal
+from .providers import Effort as ReasoningEffort
 
 from dotenv import load_dotenv
 from langchain_core.language_models import BaseChatModel
@@ -8,9 +8,7 @@ from langchain_deepseek import ChatDeepSeek
 
 from ..deepseek_api import ATTACHMENT_REFERENCES
 
-ReasoningEffort = Literal["none", "low", "high", "max"]
 DEFAULT_REASONING_EFFORT: ReasoningEffort = "high"
-OutputMode = Literal["text", "json"]
 
 
 class AgentChatDeepSeek(ChatDeepSeek):
@@ -68,9 +66,8 @@ class AgentChatDeepSeek(ChatDeepSeek):
             ]})
 
 
-def LLM_init(
+def legacy_model(
     *, check_connection: bool = True, reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    output_mode: OutputMode = "text",
 ) -> BaseChatModel:
     load_dotenv()
     api_key = os.getenv("DEEPSEEK_API_KEY")
@@ -85,7 +82,6 @@ def LLM_init(
         use_responses_api=False,
         stream_usage=True,
         reasoning_effort=reasoning_effort,
-        model_kwargs={"response_format": {"type": "json_object"}} if output_mode == "json" else {},
     )
     if check_connection:
         try:

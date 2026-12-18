@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useChat } from '../stores/chat'
 import { useAuth } from '../stores/auth'
+import ProviderSettings from '../components/ProviderSettings.vue'
 import AppearanceSettings from '../components/AppearanceSettings.vue'
 import ToolAccessSettings from '../components/ToolAccessSettings.vue'
 const chat = useChat(),
@@ -73,13 +74,14 @@ async function updateCredentials() {
       <div class="settings-content">
         <div class="settings-title">
           <h1>设置</h1>
-          <p class="settings-intro">外观、运行环境、工具权限和账户。</p>
+          <p class="settings-intro">API 供应商、外观、运行环境、工具权限和账户。</p>
         </div>
         <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
+        <ProviderSettings />
         <AppearanceSettings />
         <section class="settings-section">
           <div class="section-heading">
-            <span class="section-index">02</span>
+            <span class="section-index">03</span>
             <div>
               <h2>运行环境</h2>
               <p>当前连接的后端与工作目录</p>
@@ -111,7 +113,7 @@ async function updateCredentials() {
         <ToolAccessSettings />
         <section class="settings-section">
           <div class="section-heading">
-            <span class="section-index">05</span>
+            <span class="section-index">06</span>
             <div>
               <h2>
                 可用工具<span class="count-badge">{{ chat.system?.tools.length ?? 0 }}</span>
@@ -137,7 +139,7 @@ async function updateCredentials() {
         </section>
         <section class="settings-section">
           <div class="section-heading">
-            <span class="section-index">06</span>
+            <span class="section-index">07</span>
             <div>
               <h2>账户安全</h2>
               <p>可以单独修改用户名或密码。修改密码后需要重新登录。</p>

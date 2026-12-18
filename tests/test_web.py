@@ -143,35 +143,14 @@ class WebTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200, login.text)
         self.assertEqual(login.json()["id"], original["id"])
 
-    def test_web_lookup_uses_existing_tools_without_creating_chat(self):
-        search = "/api/web/search"
-        fetch = "/api/web/fetch"
-        url = "https://example.org/docs"
-        self.assertEqual(self.client.post(search, json={"query": "docs"}).status_code, 401)
+    def test_no_deepseek_search_or_media_endpoints(self):
         self.login()
-        self.assertEqual(self.client.post(search, json={"query": "docs"}).status_code, 403)
-        with patch("meowagent.Tools.web_tools._apost", side_effect=[
-            {"results": [{"title": "Docs", "url": url, "snippet": "Read the docs"}]},
-            {"title": "Docs", "content": "x" * 16001},
-        ]) as upstream:
-            self.assertEqual(self.client.post(
-                search, headers=self.headers, json={"query": "   "},
-            ).status_code, 422)
-            self.assertEqual(self.client.post(
-                fetch, headers=self.headers, json={"url": "http://127.0.0.1:8000/"},
-            ).status_code, 422)
-            results = self.client.post(search, headers=self.headers, json={"query": " docs "})
-            page = self.client.post(fetch, headers=self.headers, json={"url": url + "#intro"})
-        self.assertEqual(results.status_code, 200)
-        self.assertEqual(results.json()["results"][0]["summary"], "Read the docs")
-        self.assertEqual(page.status_code, 200)
-        self.assertEqual(page.json()["url"], url)
-        self.assertTrue(page.json()["truncated"])
-        self.assertEqual(len(page.json()["content"]), 16000)
-        self.assertEqual([call.args for call in upstream.await_args_list], [
-            ("search", {"query": "docs", "count": 10}), ("fetch", {"url": url}),
-        ])
-        self.assertEqual(self.client.get("/api/conversations").json(), [])
+        for endpoint in ("web/search", "web/fetch", "media/ocr", "media/transcribe", "media/speech"):
+            response = self.client.post("/api/" + endpoint, headers=self.headers, json={})
+            self.assertIn(response.status_code, (404, 405))
+        names = {row["name"] for row in self.client.get("/api/system").json()["tools"]}
+        self.assertFalse({"web_search", "web_fetch"} & names)
+        self.assertIn("http_request", names)
 
     def test_rate_limiting(self):
         for _ in range(10):

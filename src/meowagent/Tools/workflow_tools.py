@@ -39,7 +39,7 @@ except Exception as error:
 COMPOSABLE_TOOLS = {
     "read_file", "write_file", "edit_file", "find_files",
     "search_text", "apply_patch", "str_replace_editor", "list_directory", "math_compute", "get_current_time",
-    "get_system_info", "multiply", "web_search", "web_fetch", "skill", "lsp", "context_search", "context_read",
+    "get_system_info", "multiply", "skill", "lsp", "context_search", "context_read",
     "session_event_trace", "job_list", "team_task_get", "team_task_list",
     "team_task_create", "team_task_update", "list_agents", "list_workspace", "get_goal", "load_workspace_dependencies",
 }

@@ -41,7 +41,7 @@ async function connectConfigured() {
 <template>
   <section class="settings-section tool-access-settings">
     <div class="section-heading">
-      <span class="section-index">03</span>
+      <span class="section-index">04</span>
       <div>
         <h2>MCP 连接</h2>
         <p>手动连接服务，或由 Agent 在对话中发起连接申请</p>
@@ -107,7 +107,7 @@ async function connectConfigured() {
   </section>
   <section class="settings-section tool-access-settings">
     <div class="section-heading">
-      <span class="section-index">04</span>
+      <span class="section-index">05</span>
       <div>
         <h2>高级开发工具</h2>
         <p>允许 Agent 使用后端预装的本地插件</p>

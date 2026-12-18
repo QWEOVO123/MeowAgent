@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="MeowAgent Dev" type="CompoundRunConfigurationType">
+    <toRun name="MeowAgent Web" type="PythonConfigurationType" />
+    <toRun name="MeowAgent Frontend" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>

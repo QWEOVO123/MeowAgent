@@ -27,7 +27,7 @@ async function choose(event: Event) {
 <template>
   <section class="settings-section">
     <div class="section-heading">
-      <span class="section-index">01</span>
+      <span class="section-index">02</span>
       <div>
         <h2>外观</h2>
         <p>主题跟随你的选择，背景图只保存在当前浏览器</p>

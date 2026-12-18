@@ -27,7 +27,7 @@ class ModelLimits:
     max_output_tokens: int | None = None
 
     def input_budget(self, effort: str, requested_output: int | None = None) -> int:
-        output = requested_output or DEFAULT_OUTPUT_TOKENS[effort]
+        output = requested_output or DEFAULT_OUTPUT_TOKENS.get(effort, 16384)
         if self.max_output_tokens is not None:
             output = min(output, self.max_output_tokens)
         return max(1, self.context_window - output - (self.context_window + 9) // 10)

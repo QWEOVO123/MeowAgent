@@ -31,8 +31,8 @@ def manage_user():
         parser.error(str(exc))
     finally:
         database.engine.dispose()
+    print("账户已创建。" if args.action == "create" else "密码已重置，旧会话已失效。")
 
 
 if __name__ == "__main__":
     serve()
-    print("账户已创建。" if args.action == "create" else "密码已重置，旧会话已失效。")

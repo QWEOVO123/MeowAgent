@@ -12,7 +12,6 @@ import {
 } from '@lucide/vue'
 import type { Message } from '../types'
 import MarkdownContent from './MarkdownContent.vue'
-import SpeakButton from './SpeakButton.vue'
 const props = defineProps<{ message: Message; username: string; conversationId: string }>()
 defineEmits<{ inspect: [] }>()
 const copied = ref(false)
@@ -169,7 +168,6 @@ const statusLabel: Record<string, string> = {
             · 缓存 {{ message.usage.cache_read_tokens.toLocaleString() }}
           </template>
         </span>
-        <SpeakButton v-if="message.status === 'completed' && !isJson" :text="message.content" />
       </div>
     </div>
   </article>

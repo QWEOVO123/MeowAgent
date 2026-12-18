@@ -9,7 +9,7 @@ import type {
   Conversation,
   ConversationDetail,
   Message,
-  OutputMode,
+  RunOptions,
   ReasoningEffort,
   RealtimeEvent,
   RunEvent,
@@ -217,7 +217,7 @@ export const useChat = defineStore('chat', () => {
     content: string,
     reasoningEffort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
     attachments: Attachment[] = [],
-    outputMode: OutputMode = 'text',
+    options?: RunOptions,
   ) {
     if (streamingId.value) throw new Error('请等待当前任务完成，或先停止生成。')
     controller = new AbortController()
@@ -264,7 +264,7 @@ export const useChat = defineStore('chat', () => {
           content,
           reasoning_effort: reasoningEffort,
           attachment_ids: attachments.map((file) => file.id),
-          output_mode: outputMode,
+          ...options,
         },
         csrf()!,
         controller.signal,

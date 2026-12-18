@@ -4,10 +4,11 @@ from pathlib import Path
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.config import get_config
 from sqlalchemy import select
 
+from ..LLM_init.providers import CURRENT
 from ..Tools.browser_tools import BrowserSessions, browser_tools
 from ..Tools.delegation import Delegation, delegation_tools
 from ..Tools.integration_tools import lsp_tool, plugin_tools
@@ -44,7 +45,17 @@ class ToolWorkspace(AgentMiddleware):
 
     def _model_tools(self, request):
         key = get_config().get("configurable", {}).get("thread_id", "")
-        return request.override(tools=self.harness.available_tools(key, request.tools))
+        # Provider-specific response IDs, thinking signatures and tool blocks cannot
+        # be replayed to another API. Keep the current tool loop intact.
+        messages = list(request.messages)
+        boundary = next((i for i in reversed(range(len(messages)))
+                         if isinstance(messages[i], HumanMessage)), 0)
+        policy = CURRENT.get()
+        for i in range(boundary):
+            msg = messages[i]
+            if isinstance(msg, AIMessage) and (isinstance(msg.content, list) or (policy and policy.endpoint)):
+                messages[i] = AIMessage(content=msg.text, tool_calls=msg.tool_calls, id=msg.id)
+        return request.override(messages=messages, tools=self.harness.available_tools(key, request.tools))
 
     def wrap_model_call(self, request, handler):
         return handler(self._model_tools(request))
@@ -94,13 +105,15 @@ class Harness:
         self.browser = BrowserSessions(channel=settings.browser_channel, allow_local=settings.browser_allow_local)
         self.delegation = Delegation(self._child)
         self.base_tools = []
+        delegates = delegation_tools(self.delegation)
+        self.delegation_names = {item.name for item in delegates}
         self.tools = [
             *LOCAL_HARNESS_TOOLS,
             *planning_tools(self.store, self.questions, enable_schedule=web),
             *(reminder_tools(reminders) if reminders is not None else ()),
             *workspace_tools(self.store, self.downloads),
             *session_tools(self.store, archive, dispatch),
-            *delegation_tools(self.delegation),
+            *delegates,
             *terminal_tools(self.terminals),
             *browser_tools(self.browser),
             lsp_tool(settings.lsp_servers),
@@ -115,6 +128,9 @@ class Harness:
         return bool(self.tool_access and self.tool_access.advanced(key.split(":", 1)[0]))
 
     def available_tools(self, key, items):
+        policy = CURRENT.get()
+        if policy and not policy.budget.selection.multi_agent:
+            items = [t for t in items if t.name not in self.delegation_names]
         names = {item.name for item in items}
         advanced = bool(names & ADVANCED_TOOLS) and self.advanced_enabled(key)
         owner = key.split(":", 1)[0]

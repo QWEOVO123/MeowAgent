@@ -17,7 +17,7 @@ import ChatMessage from '../components/ChatMessage.vue'
 import ToolCard from '../components/ToolCard.vue'
 import ToolQuestion from '../components/ToolQuestion.vue'
 import ReasoningSelector from '../components/ReasoningSelector.vue'
-import { DEFAULT_REASONING_EFFORT, type OutputMode, type ReasoningEffort } from '../types'
+import type { RunOptions } from '../types'
 
 const chat = useChat(),
   auth = useAuth(),
@@ -31,8 +31,9 @@ const questionsAvailable = computed(() =>
   Boolean(chat.system?.tools.some((tool) => tool.name === 'ask_user_question')),
 )
 const running = computed(() => chat.streamingId === id.value || chat.remoteRunning[id.value])
-const reasoningEffort = ref<ReasoningEffort>(DEFAULT_REASONING_EFFORT)
-const outputMode = ref<OutputMode>('text')
+const options = ref<RunOptions>()
+const modelName = ref('')
+const attachmentsAvailable = ref(false)
 const draft = ref(''),
   error = ref(''),
   loading = ref(false),
@@ -53,13 +54,14 @@ const supportedFiles =
 const showLayoutOption = computed(() =>
   selectedFiles.value.some((file) => /\.(pdf|docx?|pptx?)$/i.test(file.name)),
 )
-const attachmentsAvailable = computed(() => !chat.system || chat.system.model === 'deepseek-flash')
 const workspaceName = computed(
   () => chat.system?.workspace.split(/[\\/]/).filter(Boolean).pop() ?? '本地工作区',
 )
 const canSend = computed(
   () =>
     Boolean(draft.value.trim() || selectedFiles.value.length) &&
+    !!options.value &&
+    (!selectedFiles.value.length || attachmentsAvailable.value) &&
     !running.value &&
     !chat.streamingId &&
     !loading.value &&
@@ -82,9 +84,9 @@ const suggestions = [
     text: '在当前项目目录运行 uv pip check，并解释检查结果。',
   },
   {
-    title: '查官方文档',
-    subtitle: '搜索上游资料并附来源链接',
-    text: '查阅当前项目主要依赖的官方文档，核对当前用法并给出来源链接。',
+    title: '梳理依赖',
+    subtitle: '查看版本和项目用途',
+    text: '查看项目的依赖清单和锁文件，说明主要依赖的版本与用途。',
   },
 ]
 watch(
@@ -164,8 +166,8 @@ function pasteFiles(event: ClipboardEvent) {
 }
 async function submit() {
   const text = draft.value.trim()
-  const effort = reasoningEffort.value
-  const format = outputMode.value
+  if (!options.value) return
+  const config = { ...options.value }
   const files = [...selectedFiles.value]
   const rich = richLayout.value
   if (!canSend.value) return
@@ -187,7 +189,7 @@ async function submit() {
     draft.value = ''
     selectedFiles.value = []
     uploading.value = false
-    await chat.send(target, text, effort, attachments, format)
+    await chat.send(target, text, config.reasoning_effort, attachments, config)
   } catch (e) {
     if (id.value === target) {
       if (!draft.value) draft.value = text
@@ -221,7 +223,7 @@ function keydown(event: KeyboardEvent) {
         <strong>{{ conversation?.title ?? '新会话' }}</strong>
       </div>
       <div class="header-actions">
-        <span class="model-chip">{{ chat.system?.model ?? 'agent' }}</span>
+        <span class="model-chip">{{ modelName || 'MeowAgent' }}</span>
         <button
           class="header-button"
           :class="{ pressed: inspector }"
@@ -283,8 +285,11 @@ function keydown(event: KeyboardEvent) {
             <span>此会话有任务正在执行。</span>
             <button @click="stop">停止生成</button>
           </div>
-          <div v-if="chat.system && !chat.system.model_configured" class="info-banner">
-            <span>模型尚未配置，请在后端环境中设置 DEEPSEEK_API_KEY 后重启。</span>
+          <div v-if="!options" class="info-banner">
+            <span
+              >请在发送键旁选择模型，或前往
+              <RouterLink to="/settings">设置与工具</RouterLink> 配置供应商。</span
+            >
           </div>
           <form class="composer" @submit.prevent="submit">
             <div v-if="selectedFiles.length" class="composer-attachments">
@@ -333,29 +338,31 @@ function keydown(event: KeyboardEvent) {
                   type="button"
                   class="icon-button"
                   aria-label="添加图片或文件"
-                  title="添加图片或文件，也可以直接粘贴截图"
+                  :title="
+                    attachmentsAvailable
+                      ? '添加图片或文件，也可以直接粘贴截图'
+                      : '附件需要服务器配置 DeepSeek Flash'
+                  "
                   :disabled="!attachmentsAvailable || uploading"
                   @click="fileInput?.click()"
                 >
                   <Paperclip :size="15" />
                 </button>
-                <button
-                  type="button"
-                  class="icon-button format-button"
-                  :class="{ pressed: outputMode === 'json' }"
-                  :aria-pressed="outputMode === 'json'"
-                  aria-label="JSON 输出"
-                  title="要求 JSON 输出"
-                  @click="outputMode = outputMode === 'text' ? 'json' : 'text'"
-                >
-                  JSON
-                </button>
                 <span class="composer-context">~/{{ workspaceName }}</span>
                 <span v-if="uploading" class="upload-status" role="status">正在上传…</span>
               </div>
               <div class="composer-right">
-                <ReasoningSelector v-model="reasoningEffort" />
-                <span class="keyboard-hint">Enter 发送</span>
+                <ReasoningSelector
+                  v-model="options"
+                  :conversation="id"
+                  @selected="
+                    (name, files) => {
+                      modelName = name
+                      if (chat.system) chat.system.model = name || '未配置'
+                      attachmentsAvailable = files
+                    }
+                  "
+                />
                 <button
                   v-if="running"
                   type="button"

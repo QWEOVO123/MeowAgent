@@ -157,3 +157,17 @@ class Run(Base):
     error: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
     finished_at: Mapped[float | None] = mapped_column(Float, default=None)
+
+
+class ModelProvider(Base):
+    __tablename__ = "model_providers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    protocol: Mapped[str] = mapped_column(String(16))
+    base_url: Mapped[str] = mapped_column(Text)
+    native_tool_search: Mapped[bool] = mapped_column(default=False, server_default="0")
+    encrypted_key: Mapped[str] = mapped_column(Text)
+    models: Mapped[str] = mapped_column(Text)
+    manual: Mapped[str] = mapped_column(Text)
+    refreshed: Mapped[float] = mapped_column(Float, default=time.time)
