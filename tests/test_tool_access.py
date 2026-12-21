@@ -177,11 +177,23 @@ class ToolAccessTests(unittest.TestCase):
                 headers = login(client, "owner", create=False)
                 [connection] = client.get(ACCESS).json()["connections"]
                 self.assertEqual(connection["id"], server_id)
-                self.assertEqual(client.delete(ACCESS + "/connections/" + server_id, headers=headers).status_code, 200)
+                url = ACCESS + "/connections/" + server_id
+                self.assertTrue(connection["enabled"])
+                self.assertEqual(client.put(url, headers=headers, json={"enabled": False}).status_code, 200)
+                self.assertFalse(client.get(ACCESS).json()["connections"][0]["enabled"])
+                self.assertNotIn("mcp_list", {t["name"] for t in client.get("/api/system").json()["tools"]})
+                owner = client.get("/api/auth/me").json()["id"]
+                with patch("meowagent.web.services.tool_access.mcp_request") as transport:
+                    result = client.portal.call(client.app.state.tool_access.call, owner, server_id, "tools/list")
+                    self.assertFalse(result["ok"])
+                    transport.assert_not_called()
+                self.assertEqual(client.put(url, headers=headers, json={"enabled": True}).status_code, 200)
+                self.assertIn("mcp_list", {t["name"] for t in client.get("/api/system").json()["tools"]})
+                self.assertEqual(client.delete(url, headers=headers).status_code, 200)
                 self.assertEqual(client.get(ACCESS).json()["connections"], [])
                 self.assertNotIn("mcp_list", {item["name"] for item in client.get("/api/system").json()["tools"]})
 
-    def test_lsp_is_available_with_advanced_switch_off(self):
+    def test_individual_tool_switches(self):
         invocations = []
 
         @tool
@@ -196,6 +208,7 @@ class ToolAccessTests(unittest.TestCase):
             call("plugin_manager", action="list"), AIMessage(content="插件权限未开启。"),
             call("plugin_manager", action="list"), AIMessage(content="插件权限已开启。"),
             call("lsp"), AIMessage(content="查询完成。"),
+            call("workflow", steps=[{"tool": "lsp"}]), AIMessage(content="工具不可用。"),
         ]))
         with (
             tempfile.TemporaryDirectory() as folder,
@@ -206,20 +219,30 @@ class ToolAccessTests(unittest.TestCase):
             with TestClient(create_app(settings)) as client:
                 headers = login(client, "developer")
                 path = new_conversation(client, headers)
-                self.assertFalse(client.get(ACCESS).json()["advanced_enabled"])
+                self.assertEqual(client.get(ACCESS).json()["disabled_tools"], [])
+                switch = ACCESS + "/tools/plugin_manager"
                 self.assertEqual(run_chat(client, headers, path, "直接查询 LSP")[0]["status"], "completed")
                 self.assertIn("lsp", model.offered[0])
-                self.assertNotIn("plugin_manager", model.offered[0])
+                self.assertIn("plugin_manager", model.offered[0])
                 self.assertEqual(run_chat(client, headers, path, "通过工作流查询")[0]["status"], "completed")
                 self.assertEqual(invocations, ["lsp", "lsp"])
+                self.assertEqual(client.put(switch, headers=headers, json={"enabled": False}).status_code, 200)
+                self.assertEqual(client.get(ACCESS).json()["disabled_tools"], ["plugin_manager"])
+                self.assertIn("plugin_manager", {t["name"] for t in client.get(ACCESS).json()["tools"]})
                 self.assertEqual(run_chat(client, headers, path, "列出插件"), [])
                 self.assertIn("网页设置", str(model.tool_results[-1].content))
-                self.assertEqual(client.put(ACCESS + "/advanced", json={"enabled": True}).status_code, 403)
-                self.assertEqual(client.put(ACCESS + "/advanced", headers=headers, json={"enabled": True}).status_code, 200)
-                self.assertTrue(client.get(ACCESS).json()["advanced_enabled"])
+                self.assertEqual(client.put(switch, json={"enabled": True}).status_code, 403)
+                self.assertEqual(client.put(switch, headers=headers, json={"enabled": True}).status_code, 200)
+                self.assertEqual(client.get(ACCESS).json()["disabled_tools"], [])
                 self.assertEqual(run_chat(client, headers, path, "开启后列出插件")[0]["status"], "completed")
                 self.assertIn("plugin_manager", model.offered[-1])
-                self.assertEqual(client.put(ACCESS + "/advanced", headers=headers, json={"enabled": False}).status_code, 200)
+                self.assertEqual(client.put(switch, headers=headers, json={"enabled": False}).status_code, 200)
                 self.assertEqual(run_chat(client, headers, path, "关闭后查询 LSP")[0]["status"], "completed")
                 self.assertNotIn("plugin_manager", model.offered[-1])
                 self.assertEqual(invocations, ["lsp", "lsp", "lsp"])
+                self.assertEqual(client.put(ACCESS + "/tools/lsp", headers=headers, json={"enabled": False}).status_code, 200)
+                run_chat(client, headers, path, "通过工作流查询已关闭的 LSP")
+                self.assertNotIn("lsp", model.offered[-1])
+                self.assertEqual(invocations, ["lsp", "lsp", "lsp"])
+                login(client, "other")
+                self.assertEqual(client.get(ACCESS).json()["disabled_tools"], [])

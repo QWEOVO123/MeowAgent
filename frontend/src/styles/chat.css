@@ -73,12 +73,6 @@
   line-height: 1.4;
   letter-spacing: 0.01em;
 }
-.welcome-lead {
-  max-width: 46ch;
-  font-size: 13.5px;
-  line-height: 1.75;
-  color: var(--muted);
-}
 .suggestion-grid {
   display: grid;
   margin-top: 12px;
@@ -405,22 +399,6 @@ details[open] > summary .reasoning-chevron {
 .composer-bar .icon-button {
   width: 27px;
   height: 27px;
-}
-.composer-context {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 22ch;
-  padding-left: 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--faint);
-  overflow: hidden;
-  white-space: nowrap;
-}
-.composer-context span {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .keyboard-hint {
   margin-right: 7px;

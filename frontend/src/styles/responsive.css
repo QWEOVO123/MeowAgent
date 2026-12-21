@@ -58,13 +58,6 @@
   .chat-page .page-header {
     padding-left: 52px;
   }
-  .app-frame.custom-wallpaper {
-    padding: 0;
-  }
-  .app-frame.custom-wallpaper .shell {
-    border: 0;
-    border-radius: 0;
-  }
   .message-list {
     gap: 20px;
     padding: 20px 18px 8px;
@@ -90,30 +83,47 @@
     box-shadow: var(--shadow);
   }
   .tool-catalog > div {
-    grid-template-columns: 1fr;
-    gap: 2px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+  }
+  .tool-catalog .access-switch {
+    grid-area: 1 / 2 / 3 / 3;
   }
   .login-page {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    overflow-y: auto;
   }
   .login-story {
+    padding: 18px 22px;
+    gap: 12px;
+  }
+  .login-story-body {
+    max-width: none;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 4px;
+  }
+  .login-story h1 {
+    font-size: clamp(20px, 5vw, 28px);
+  }
+  .login-cat {
+    grid-area: 1 / 2 / 3 / 3;
+    justify-self: end;
+    width: min(100%, 180px);
+  }
+  .login-foot {
     display: none;
   }
   .login-form-side {
-    padding: 56px 22px;
-  }
-  .login-footnote {
-    position: static;
-    margin-top: 26px;
+    overflow: visible;
+    padding: 32px 22px;
   }
 }
 
 @media (max-width: 600px) {
   .header-breadcrumb > span:first-child,
   .breadcrumb-slash {
-    display: none;
-  }
-  .model-chip {
     display: none;
   }
   .message-list {
@@ -128,7 +138,6 @@
   .composer-area {
     padding: 4px 14px 8px;
   }
-  .composer-context,
   .upload-status {
     display: none;
   }

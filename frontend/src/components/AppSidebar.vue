@@ -101,9 +101,7 @@ async function confirm(value: string) {
     </RouterLink>
     <div class="nav-label">最近</div>
     <nav class="conversation-list" aria-label="历史会话">
-      <p v-if="!chat.conversations.length" class="sidebar-empty">
-        还没有会话。开始一次对话，它会出现在这里。
-      </p>
+      <p v-if="!chat.conversations.length" class="sidebar-empty">没有对话</p>
       <div
         v-for="item in chat.conversations"
         :key="item.id"
@@ -132,8 +130,6 @@ async function confirm(value: string) {
       <div class="env-line">
         <i />
         <span>{{ chat.system?.platform ?? '未连接' }}</span>
-        <span>·</span>
-        <span>{{ chat.system?.model ?? '—' }}</span>
       </div>
       <RouterLink
         to="/settings"

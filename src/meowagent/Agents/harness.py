@@ -26,7 +26,6 @@ from ..web.models import HarnessRecord
 from .harness_store import HarnessStore, thread_key
 
 
-ADVANCED_TOOLS = {"plugin_manager", "plugin_call"}
 MCP_ACTIONS = {"mcp_connections", "mcp_list", "mcp_read_resource", "mcp_call"}
 PRIMARY_TOOLS = {
     "subagent", "subagent_fork", "ralph", "session_send_message", "schedule_create", "schedule_edit",
@@ -66,9 +65,13 @@ class ToolWorkspace(AgentMiddleware):
     def _check_call(self, request):
         name = request.tool_call["name"]
         key = thread_key(request.runtime)
-        if name in ADVANCED_TOOLS and not self.harness.advanced_enabled(key):
+        if not self.harness.tool_access:
+            return
+        disabled = self.harness.tool_access.disabled(key.split(":", 1)[0])
+        target = request.tool_call.get("args", {}).get("tool_name") if name == "elevated_tool_request" else None
+        if name in disabled or (isinstance(target, str) and target in disabled):
             return ToolMessage(
-                content='{"ok":false,"error":"请先在网页设置启用高级开发工具。"}',
+                content='{"ok":false,"error":"该工具已在网页设置中关闭。"}',
                 tool_call_id=request.tool_call["id"], name=name, status="error",
             )
 
@@ -124,21 +127,18 @@ class Harness:
             self.inspect_tool(),
         ]
 
-    def advanced_enabled(self, key):
-        return bool(self.tool_access and self.tool_access.advanced(key.split(":", 1)[0]))
-
     def available_tools(self, key, items):
         policy = CURRENT.get()
         if policy and not policy.budget.selection.multi_agent:
             items = [t for t in items if t.name not in self.delegation_names]
         names = {item.name for item in items}
-        advanced = bool(names & ADVANCED_TOOLS) and self.advanced_enabled(key)
         owner = key.split(":", 1)[0]
+        disabled = self.tool_access.disabled(owner) if self.tool_access else set()
         connected = bool(self.tool_access and names & MCP_ACTIONS and
-                         any(row["available"] for row in self.tool_access.connections(owner)))
+                         any(row["available"] and row["enabled"] for row in self.tool_access.connections(owner)))
         return [
             item for item in items
-            if (advanced or item.name not in ADVANCED_TOOLS)
+            if item.name not in disabled
             and (connected or item.name not in MCP_ACTIONS)
             and (":agent-" not in key or item.name not in PRIMARY_TOOLS)
         ]

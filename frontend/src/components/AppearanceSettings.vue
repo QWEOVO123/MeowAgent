@@ -7,15 +7,19 @@ const picker = ref<HTMLInputElement>()
 const busy = ref(false)
 const error = ref('')
 
-async function choose(event: Event) {
+function choose(event: Event) {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
   target.value = ''
-  if (!file) return
+  if (file) void update(file)
+}
+
+async function update(file?: File) {
   error.value = ''
   busy.value = true
   try {
-    await appearance.setBackground(file)
+    if (file) await appearance.setBackground(file)
+    else await appearance.reset()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '无法加载图片。'
   } finally {
@@ -30,7 +34,7 @@ async function choose(event: Event) {
       <span class="section-index">02</span>
       <div>
         <h2>外观</h2>
-        <p>主题跟随你的选择，背景图只保存在当前浏览器</p>
+        <p>背景图保存在服务器上，登录同一账户即可使用。</p>
       </div>
     </div>
     <div class="appearance-theme">
@@ -72,7 +76,8 @@ async function choose(event: Event) {
           v-if="appearance.background"
           type="button"
           class="secondary-button"
-          @click="appearance.reset()"
+          :disabled="busy"
+          @click="update()"
         >
           恢复默认
         </button>

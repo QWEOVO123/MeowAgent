@@ -4,6 +4,7 @@ export interface User {
   csrf_token: string
 }
 export interface Conversation {
+  workspace?: string | null
   id: string
   title: string
   created_at: number
@@ -122,7 +123,8 @@ export interface McpApproval {
 }
 
 export interface ToolAccessSnapshot {
-  advanced_enabled: boolean
+  tools: SystemInfo['tools']
+  disabled_tools: string[]
   configured_servers: string[]
   pending: McpApproval[]
   elevation_requests: { id: string; tool: string; reason: string; approval_url: string }[]
@@ -132,6 +134,7 @@ export interface ToolAccessSnapshot {
     transport: McpApproval['transport']
     target: string
     available: boolean
+    enabled: boolean
   }[]
 }
 

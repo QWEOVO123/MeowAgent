@@ -115,32 +115,6 @@ async function updateCredentials() {
           <div class="section-heading">
             <span class="section-index">06</span>
             <div>
-              <h2>
-                可用工具<span class="count-badge">{{ chat.system?.tools.length ?? 0 }}</span>
-              </h2>
-              <p>对话中按需调用，过程记录在右侧面板</p>
-            </div>
-          </div>
-          <div class="tool-catalog">
-            <div v-for="tool in chat.system?.tools" :key="tool.name">
-              <code>{{ tool.name }}</code>
-              <p>{{ tool.description }}</p>
-            </div>
-          </div>
-          <div class="permission-note">
-            <p>
-              {{
-                chat.system?.elevation_enabled
-                  ? '普通工具使用普通权限。提权调用需在独立网页批准。'
-                  : '工具以当前后端用户的权限运行，管理员提权尚未启用。'
-              }}
-            </p>
-          </div>
-        </section>
-        <section class="settings-section">
-          <div class="section-heading">
-            <span class="section-index">07</span>
-            <div>
               <h2>账户安全</h2>
               <p>可以单独修改用户名或密码。修改密码后需要重新登录。</p>
             </div>

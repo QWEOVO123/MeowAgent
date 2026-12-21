@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from ...Agents.context_archive import context_tools
 from ...Tools import TOOLS
 from ..dependencies import authenticated
+from ..services.workspaces import browse
 from .providers import providers
 
 router = APIRouter(tags=["system"])
@@ -16,12 +17,16 @@ def health():
     return {"status": "ok"}
 
 
+@router.get("/workspaces")
+def workspaces(path: str | None = None, context=Depends(authenticated)):
+    return browse(path)
+
+
 @router.get("/system")
 def system(request: Request, context=Depends(authenticated)):
     runtime = request.app.state.runtime
     configured = providers(request, context)
-    tools = [*TOOLS, *context_tools(runtime.archive)]
-    tools.extend(runtime.harness.available_tools(context.user_id, runtime.harness.tools))
+    tools = runtime.harness.available_tools(context.user_id, [*TOOLS, *context_tools(runtime.archive), *runtime.harness.tools])
     return {
         "platform": f"{platform.system()} {platform.release()}",
         "python": platform.python_version(), "workspace": str(Path.cwd()),

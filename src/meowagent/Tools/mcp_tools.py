@@ -34,7 +34,7 @@ def mcp_tools(access):
     async def mcp_connections(runtime: ToolRuntime) -> dict:
         """列出当前账户可用的已授权 MCP 服务与 server_id。"""
         owner = thread_key(runtime).split(":", 1)[0]
-        return {"ok": True, "connections": [row for row in access.connections(owner) if row["available"]]}
+        return {"ok": True, "connections": [row for row in access.connections(owner) if row["available"] and row["enabled"]]}
 
     @tool
     async def mcp_list(

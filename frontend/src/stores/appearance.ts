@@ -1,17 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-const KEY = 'agent-studio.background.v1'
-const THEME_KEY = 'agent-studio.theme'
+import { apiResponse } from '../api/client'
+import { useAuth } from './auth'
 
-function savedBackground() {
-  try {
-    const saved = localStorage.getItem(KEY)
-    return saved && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(saved) ? saved : ''
-  } catch {
-    return ''
-  }
-}
+const THEME_KEY = 'agent-studio.theme'
 
 function savedTheme(): 'light' | 'dark' {
   try {
@@ -22,7 +15,31 @@ function savedTheme(): 'light' | 'dark' {
 }
 
 export const useAppearance = defineStore('appearance', () => {
-  const background = ref(savedBackground())
+  const background = ref('')
+  let revision = 0
+
+  function replace(image?: Blob) {
+    if (background.value) URL.revokeObjectURL(background.value)
+    background.value = image ? URL.createObjectURL(image) : ''
+  }
+
+  async function sync(method: 'GET' | 'PUT' | 'DELETE', body?: Blob) {
+    const current = ++revision
+    const headers = body ? { 'Content-Type': 'image/jpeg' } : undefined
+    const response = await apiResponse(
+      '/background',
+      { method, body, headers },
+      useAuth().user?.csrf_token,
+    )
+    const image = response.status === 204 ? undefined : await response.blob()
+    if (current === revision) replace(image)
+  }
+
+  function load(userId?: string) {
+    revision++
+    replace()
+    if (userId) void sync('GET').catch(() => console.warn('无法加载账户背景图'))
+  }
   const theme = ref<'light' | 'dark'>(savedTheme())
 
   function paint() {
@@ -61,22 +78,22 @@ export const useAppearance = defineStore('appearance', () => {
       context.fillStyle = '#f4f1e8'
       context.fillRect(0, 0, canvas.width, canvas.height)
       context.drawImage(image, 0, 0, canvas.width, canvas.height)
-      const data = canvas.toDataURL('image/jpeg', 0.8)
-      try {
-        localStorage.setItem(KEY, data)
-      } catch {
-        throw new Error('浏览器无法保存这张图片，请换一张较小的图片。')
-      }
-      background.value = data
+      const jpeg = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error('图片处理失败。'))),
+          'image/jpeg',
+          0.92,
+        ),
+      )
+      await sync('PUT', jpeg)
     } finally {
       image.close()
     }
   }
 
   function reset() {
-    localStorage.removeItem(KEY)
-    background.value = ''
+    return sync('DELETE')
   }
 
-  return { background, theme, setTheme, toggleTheme, setBackground, reset }
+  return { background, theme, setTheme, toggleTheme, setBackground, reset, load }
 })

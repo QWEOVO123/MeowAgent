@@ -72,7 +72,6 @@ async function act(row: Provider, remove = false) {
       <span class="section-index">01</span>
       <div>
         <h2>API 供应商</h2>
-        <p>在这里管理连接，在对话中切换模型。</p>
       </div>
       <button type="button" class="add-provider" :disabled="!!busy" @click="dialog?.show()">
         <Plus :size="14" />添加供应商

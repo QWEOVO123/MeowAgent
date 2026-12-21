@@ -1,0 +1,176 @@
+/* Keep the image and its tint behind every interactive surface. */
+.custom-wallpaper {
+  --veil: linear-gradient(180deg, #faf7f1a8, #faf7f13d 40%, #faf7f154 68%, #faf7f1d9);
+  --glass: rgb(255 253 249 / 73%);
+  --rail: rgb(250 247 240 / 69%);
+  --field: rgb(255 254 252 / 87%);
+  --bubble: rgb(255 231 214 / 90%);
+  --edge: rgb(255 255 255 / 62%);
+  --glow: 0 6px 24px #3024140d, inset 0 1px #ffffff52;
+  --muted: #524d48;
+  --faint: #635d57;
+  --line: rgb(57 42 30 / 13%);
+  --line-strong: rgb(57 42 30 / 23%);
+  --r: 12px;
+  --r-sm: 9px;
+  --r-xs: 7px;
+  background:
+    var(--veil),
+    var(--workspace-image) center / cover no-repeat var(--paper);
+}
+:root[data-theme='dark'] .custom-wallpaper {
+  --veil: linear-gradient(180deg, #090c13c9, #090c1396 39%, #090c1385 66%, #090c13df);
+  --glass: rgb(24 25 30 / 67%);
+  --rail: rgb(16 17 22 / 71%);
+  --field: rgb(30 31 37 / 81%);
+  --bubble: rgb(103 62 45 / 86%);
+  --edge: rgb(255 255 255 / 12%);
+  --glow: 0 8px 26px #0002, inset 0 1px #ffffff08;
+  --muted: #dad8d5;
+  --faint: #bebcb9;
+  --ink: #faf8f5;
+  --ink-2: #e6e3df;
+  --line: rgb(255 255 255 / 11%);
+  --line-strong: rgb(255 255 255 / 22%);
+}
+.custom-wallpaper .shell {
+  background: transparent;
+}
+.custom-wallpaper .sidebar {
+  background: var(--rail);
+  backdrop-filter: blur(32px);
+  border-color: var(--edge);
+}
+.custom-wallpaper :is(.new-chat, .notification-launcher, .mobile-menu, .avatar) {
+  background: var(--glass);
+  border-color: var(--edge);
+  border-radius: 10px;
+}
+.custom-wallpaper .new-chat {
+  height: 38px;
+  box-shadow: var(--glow);
+}
+.custom-wallpaper .new-chat:hover,
+.custom-wallpaper .notification-launcher:hover {
+  background: var(--field);
+}
+.custom-wallpaper :is(.nav-item, .conversation-row > a) {
+  border-radius: 9px;
+}
+.custom-wallpaper .conversation-row.selected > a {
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  box-shadow: none;
+}
+.custom-wallpaper .conversation-row.selected::before {
+  left: 2px;
+  border-radius: 4px;
+}
+.custom-wallpaper .conversation-more {
+  background: transparent;
+}
+.custom-wallpaper .page-header {
+  background: color-mix(in srgb, var(--rail) 64%, transparent);
+  backdrop-filter: blur(24px);
+  border-color: var(--line);
+}
+.custom-wallpaper
+  :is(.settings-section, .settings-title, .welcome, .chat-message, .composer, .help-note) {
+  min-width: 0;
+  background: var(--glass);
+  backdrop-filter: blur(22px) saturate(115%);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: var(--glow);
+}
+.custom-wallpaper .settings-content {
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.custom-wallpaper :is(.settings-title, .settings-section) {
+  padding: clamp(16px, 2vw, 24px);
+}
+.custom-wallpaper .welcome {
+  width: min(720px, 94%);
+  padding: clamp(18px, 3vw, 32px);
+}
+.custom-wallpaper .message-scroll:has(.welcome) {
+  padding-block: 18px;
+}
+.custom-wallpaper .message-list {
+  max-width: none;
+  padding-inline: clamp(14px, 2vw, 28px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding-bottom: 20px;
+}
+.custom-wallpaper .chat-message {
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: start;
+  max-width: min(88%, 820px);
+  padding: 14px 20px 8px;
+  border-top-left-radius: 6px;
+}
+.custom-wallpaper .chat-message.assistant .message-author {
+  visibility: visible;
+}
+.custom-wallpaper .message-author {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--ink-2);
+}
+.custom-wallpaper .message-author::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.custom-wallpaper .chat-message.user {
+  justify-self: end;
+  max-width: min(80%, 720px);
+  background: var(--bubble);
+  padding: 10px 17px;
+  border-radius: 18px 6px 18px 18px;
+}
+.custom-wallpaper .chat-message.user .message-author {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.custom-wallpaper .user-content {
+  border: 0;
+  padding: 0;
+}
+.custom-wallpaper .composer {
+  background: var(--field);
+  border-radius: 22px;
+  padding: 3px 5px;
+  box-shadow:
+    var(--glow),
+    0 12px 40px #0001;
+}
+.custom-wallpaper .composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--edge));
+}
+.custom-wallpaper .send-button {
+  border-radius: 50%;
+}
+.custom-wallpaper .composer-disclaimer {
+  justify-content: center;
+  color: var(--ink-2);
+  text-shadow: 0 1px 5px var(--paper);
+}
+@media (max-width: 600px) {
+  .custom-wallpaper .chat-message.assistant {
+    max-width: 96%;
+    padding: 12px 14px 8px;
+  }
+  .custom-wallpaper .composer {
+    padding: 1px 2px;
+  }
+}

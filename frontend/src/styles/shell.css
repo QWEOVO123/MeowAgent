@@ -6,24 +6,6 @@
   overflow: hidden;
   background: var(--paper);
 }
-.app-frame.custom-wallpaper {
-  padding: 16px;
-  background: var(--workspace-image) center center / cover no-repeat;
-}
-.app-frame.custom-wallpaper .shell {
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-.app-frame.custom-wallpaper .notification-shell {
-  top: 27px;
-  right: 30px;
-}
-.app-frame.custom-wallpaper .global-notice {
-  right: 34px;
-  bottom: 34px;
-}
 .shell {
   display: flex;
   flex: 1;
@@ -361,15 +343,6 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-}
-.model-chip {
-  padding: 3px 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  background: var(--card);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--ink-2);
 }
 .header-button {
   display: inline-flex;

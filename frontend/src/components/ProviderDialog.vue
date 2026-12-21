@@ -224,10 +224,6 @@ function goBack() {
           }}
           和 defer_loading。
         </p>
-        <p>
-          仅兼容 API 格式或支持客户端搜索还不够。若不支持，请求可能失败或仍按全量工具计费。MeowAgent
-          不会改用客户端搜索。
-        </p>
         <p v-if="url.includes('api.deepseek.com')">
           DeepSeek 的客户端工具搜索与此开关不同，建议保持关闭。
         </p>

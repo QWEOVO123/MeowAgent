@@ -1,8 +1,23 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff } from '@lucide/vue'
 import { useAuth } from '../stores/auth'
+import LoginCat from '../components/LoginCat.vue'
+const local = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+const hour = ref(new Date().getHours())
+const greeting = computed(() => {
+  if (hour.value < 5) return '夜深了'
+  if (hour.value < 9) return '早上好'
+  if (hour.value < 11) return '上午好'
+  if (hour.value < 14) return '中午好'
+  if (hour.value < 18) return '下午好'
+  return '晚上好'
+})
+const timer = window.setInterval(() => {
+  hour.value = new Date().getHours()
+}, 60000)
+onUnmounted(() => window.clearInterval(timer))
 const auth = useAuth(),
   router = useRouter()
 const username = ref(''),
@@ -31,28 +46,18 @@ async function submit() {
     <section class="login-story">
       <div class="brand">
         <span class="brand-mark"><i /><i /><i /><i /></span>
-        <span>
-          <span class="brand-name">Agent Studio</span>
-          <span class="brand-note">本地工作台</span>
-        </span>
+        <span class="brand-name">MeowAgent</span>
       </div>
       <div class="login-story-body">
-        <span class="eyebrow">本机运行</span>
-        <h1>读文件、跑命令、查资料，<br />都在这台电脑上。</h1>
-        <p class="login-story-copy">历史记录保存在本机。对话和相关工具结果会发送给所选模型供应商。</p>
-        <ul class="login-facts">
-          <li><i />仅监听 127.0.0.1</li>
-          <li><i />单账户，没有默认密码</li>
-          <li><i />工具调用可以逐条追溯</li>
-        </ul>
+        <span class="eyebrow">{{ local ? '本机运行' : '远程运行' }}</span>
+        <h1>{{ greeting }}，喵。</h1>
+        <LoginCat />
       </div>
-      <div class="login-foot">AGENT STUDIO · 本地工作空间</div>
+      <div class="login-foot">MeowAgent</div>
     </section>
     <section class="login-form-side">
       <div class="login-form-wrap">
-        <span class="eyebrow">登录</span>
-        <h2>使用你的账户</h2>
-        <p class="login-description">账户在本机创建，数据也保存在本机。</p>
+        <h2>登录</h2>
         <form @submit.prevent="submit">
           <label for="username">账户</label>
           <input
@@ -91,7 +96,18 @@ async function submit() {
             {{ busy ? '正在验证…' : '进入工作台' }}
           </button>
         </form>
-        <div class="login-note">账户由本机命令 <code>meowagent-user create</code> 创建。</div>
+        <div class="login-note">
+          <p>登录后可在「设置与工具 → 账户安全」修改用户名和密码。</p>
+          <details>
+            <summary>创建账户或重置密码</summary>
+            <p>在运行 MeowAgent 的电脑上，打开项目目录的终端。将示例中的 tiger 换成账户名。</p>
+            <p>创建账户</p>
+            <code>uv run meowagent-user create --username tiger</code>
+            <p>重置密码</p>
+            <code>uv run meowagent-user reset-password --username tiger</code>
+            <p>按提示输入两次密码，至少 12 个字符。输入时不会显示。没有服务器权限请联系管理员。</p>
+          </details>
+        </div>
       </div>
     </section>
   </div>

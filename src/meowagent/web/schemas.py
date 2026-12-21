@@ -23,6 +23,10 @@ class CredentialsInput(BaseModel):
     new_password: str | None = Field(default=None, min_length=12, max_length=128)
 
 
+class WorkspaceInput(BaseModel):
+    workspace: str = Field(min_length=1, max_length=32768)
+
+
 class TitleInput(BaseModel):
     title: str = Field(min_length=1, max_length=80)
 
@@ -36,6 +40,7 @@ class ConversationOutput(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     title: str
+    workspace: str | None = None
     created_at: float
     updated_at: float
 

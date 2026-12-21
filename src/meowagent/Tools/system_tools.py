@@ -1,6 +1,7 @@
 from datetime import datetime
 import platform
 from pathlib import Path
+from .workspace import workspace_path
 import sys
 
 from langchain_core.tools import tool
@@ -32,7 +33,7 @@ def get_system_info() -> dict:
         "version": platform.version(),
         "machine": platform.machine(),
         "processor": processor or platform.machine(),
-        "cwd": str(Path.cwd()),
+        "cwd": str(workspace_path('.')),
         "python_version": platform.python_version(),
         "python_executable": sys.executable,
     }

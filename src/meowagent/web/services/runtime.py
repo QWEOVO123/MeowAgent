@@ -19,6 +19,8 @@ from ...LLM_init.providers import CURRENT, Selection
 from ..api.providers import resolve
 from ...LLM_init.model_catalog import DeepSeekModelCatalog
 from ...Tools.jobs import JOBS
+from ...Tools.workspace import WORKSPACE
+from .workspaces import directory
 from ...deepseek_api import ATTACHMENT_REFERENCES, DeepSeekError
 from ...redaction import redact_secrets
 from ..models import HarnessRecord, Attachment, ContextRecord, Message, MessageProgress, MessageReasoning, MessageUsage, Run
@@ -234,9 +236,12 @@ class AgentRuntime:
         references_token = None
         policy = handle["policy"]
         policy_token = CURRENT.set(policy)
+        workspace_token = WORKSPACE.set(None)
         try:
             if handle["cancelled"]:
                 raise asyncio.CancelledError()
+            if path := handle["conversation"].get("workspace"):
+                WORKSPACE.set(await asyncio.to_thread(directory, path))
             agent = await self.get_agent(effort)
             attachment_ids = handle["attachment_ids"]
             user_message = {"role": "user", "content": content, "id": handle["user_message_id"]}
@@ -338,6 +343,7 @@ class AgentRuntime:
                 detail = detail.replace(policy.endpoint.key.get_secret_value(), "[已隐藏]")
             error = public_data(detail)
         finally:
+            WORKSPACE.reset(workspace_token)
             CURRENT.reset(policy_token)
             if references_token is not None:
                 ATTACHMENT_REFERENCES.reset(references_token)

@@ -1,8 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useToolAccess } from '../stores/toolAccess'
 
+import { useChat } from '../stores/chat'
+const chat = useChat()
 const access = useToolAccess()
+const toolError = ref('')
+const query = ref('')
+const tools = computed(() => access.snapshot?.tools ?? [])
+const disabled = computed(() => new Set(access.snapshot?.disabled_tools))
+const enabledCount = computed(() => tools.value.filter((t) => !disabled.value.has(t.name)).length)
+const filtered = computed(() => {
+  const match = query.value.trim().toLowerCase()
+  return tools.value.filter((t) => (t.name + ' ' + t.description).toLowerCase().includes(match))
+})
 const url = ref('')
 const configured = ref('')
 const busy = ref(false)
@@ -17,11 +28,14 @@ onMounted(() => access.refresh().catch(showError))
 async function change(path: string, method: string, body?: object) {
   busy.value = true
   error.value = ''
+  toolError.value = ''
   try {
     await access.change(path, method, body)
     return true
   } catch (cause) {
-    showError(cause)
+    if (path.startsWith('/tools/'))
+      toolError.value = cause instanceof Error ? cause.message : '更新失败'
+    else showError(cause)
     return false
   } finally {
     busy.value = false
@@ -94,6 +108,15 @@ async function connectConfigured() {
         </div>
         <button
           type="button"
+          role="switch"
+          class="access-switch"
+          :aria-label="'MCP · ' + server.name"
+          :aria-checked="server.enabled"
+          :disabled="busy"
+          @click="change('/connections/' + server.id, 'PUT', { enabled: !server.enabled })"
+        />
+        <button
+          type="button"
           class="secondary-button"
           :aria-label="'移除 ' + server.name"
           :disabled="busy"
@@ -105,24 +128,52 @@ async function connectConfigured() {
     </ul>
     <p v-else-if="access.snapshot" class="empty-connections">还没有授权的 MCP 服务。</p>
   </section>
-  <section class="settings-section tool-access-settings">
+  <section class="settings-section">
     <div class="section-heading">
       <span class="section-index">05</span>
       <div>
-        <h2>高级开发工具</h2>
-        <p>允许 Agent 使用后端预装的本地插件</p>
+        <h2>
+          可用工具<span class="count-badge">{{ enabledCount }}/{{ tools.length }}</span>
+        </h2>
+        <p>关闭后，主智能体和子智能体都无法再调用该工具。</p>
       </div>
     </div>
-    <button
-      class="secondary-button"
-      type="button"
-      role="switch"
-      aria-label="高级开发工具"
-      :aria-checked="!!access.snapshot?.advanced_enabled"
-      :disabled="busy || !access.snapshot"
-      @click="change('/advanced', 'PUT', { enabled: !access.snapshot?.advanced_enabled })"
-    >
-      {{ access.snapshot?.advanced_enabled ? '已开启' : '已关闭' }}
-    </button>
+    <input
+      v-model="query"
+      class="text-input"
+      type="search"
+      placeholder="搜索工具名称或说明"
+      aria-label="搜索工具"
+    />
+    <p v-if="toolError" class="error-banner" role="alert">{{ toolError }}</p>
+    <p v-if="query && !filtered.length">没有匹配的工具</p>
+    <div class="tool-catalog">
+      <div v-for="tool in filtered" :key="tool.name">
+        <code>{{ tool.name }}</code>
+        <p>{{ tool.description }}</p>
+        <button
+          type="button"
+          role="switch"
+          class="access-switch"
+          :aria-label="tool.name"
+          :aria-checked="!disabled.has(tool.name)"
+          :disabled="busy"
+          @click="
+            change('/tools/' + encodeURIComponent(tool.name), 'PUT', {
+              enabled: disabled.has(tool.name),
+            })
+          "
+        />
+      </div>
+    </div>
+    <div class="permission-note">
+      <p>
+        {{
+          chat.system?.elevation_enabled
+            ? '普通工具使用普通权限。提权调用需在独立网页批准。'
+            : '工具以当前后端用户的权限运行，管理员提权尚未启用。'
+        }}
+      </p>
+    </div>
   </section>
 </template>

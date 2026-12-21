@@ -1,6 +1,9 @@
 import asyncio
 from contextlib import ExitStack
 import json
+from io import BytesIO
+
+from PIL import Image
 from pathlib import Path
 import tempfile
 from threading import Thread
@@ -17,6 +20,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from sqlalchemy import select
 
 from meowagent.LLM_init.deepseek_init import AgentChatDeepSeek
+from meowagent.Tools.workspace import workspace_path
 from meowagent.web.api.runs import RunStreamResponse
 from meowagent.web.app import create_app
 from meowagent.web.config import Settings
@@ -27,6 +31,9 @@ PASSWORD = "testing-password-2026"
 
 class FakeAgent:
     async def astream_events(self, inputs, config, version):
+        if inputs["messages"][0]["content"] == "workspace":
+            yield {"event": "on_chat_model_stream", "data": {"chunk": AIMessageChunk(content=str(workspace_path(".")))}}
+            return
         if inputs["messages"][0]["content"] == "slow":
             await asyncio.sleep(3)
         if inputs["messages"][0]["content"] == "fail":
@@ -171,6 +178,50 @@ class WebTests(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.delete(f"/api/conversations/{conversation}", headers=self.headers).status_code, 200)
         self.assertEqual(self.client.get(f"/api/conversations/{conversation}").status_code, 404)
+
+    def test_account_wallpaper(self):
+        url = "/api/background"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.login()
+        image = BytesIO()
+        Image.new("RGB", (30, 20), "teal").save(image, "JPEG")
+        self.assertEqual(self.client.put(url, content=image.getvalue()).status_code, 403)
+        result = self.client.put(url, headers=self.headers, content=image.getvalue())
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.headers["content-type"], "image/jpeg")
+        self.assertEqual(self.client.put(url, headers=self.headers, content=b"invalid").status_code, 422)
+        self.login("another")
+        self.assertEqual(self.client.get(url).status_code, 204)
+        self.login()
+        self.assertEqual(self.client.get(url).content, result.content)
+        self.assertEqual(self.client.delete(url, headers=self.headers).status_code, 204)
+        self.assertEqual(self.client.get(url).status_code, 204)
+
+    def test_workspace_browser_and_conversation(self):
+        self.assertEqual(self.client.get("/api/workspaces").status_code, 401)
+        self.login()
+        base = Path(self.directory.name).resolve()
+        folder = base / "项目 A"
+        folder.mkdir()
+        (folder / "file").touch()
+        (folder / "src").mkdir()
+        listing = self.client.get("/api/workspaces", params={"path": str(folder)}).json()
+        self.assertEqual(listing, {"path": str(folder), "parent": str(base), "directories": ["src"]})
+        self.assertTrue(self.client.get("/api/workspaces").json()["directories"])
+        created = self.client.post("/api/conversations", headers=self.headers, json={"workspace": str(base)}).json()
+        self.assertEqual(created["workspace"], str(base))
+        url = "/api/conversations/" + created["id"]
+        for invalid in ("relative", str(folder / "file"), str(base / "missing")):
+            response = self.client.put(url + "/workspace", headers=self.headers, json={"workspace": invalid})
+            self.assertEqual(response.status_code, 422)
+        response = self.client.put(url + "/workspace", headers=self.headers, json={"workspace": str(folder)})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.client.get(url).json()["conversation"]["workspace"], str(folder))
+        for target, expected in ((url, folder), ("/api/conversations/" + self.conversation(), Path.cwd())):
+            stream = self.client.post(target + "/runs", headers=self.headers, json={"content": "workspace"})
+            self.assertEqual(events(stream)[1]["text"], str(expected))
+        self.login("another")
+        self.assertEqual(self.client.put(url + "/workspace", headers=self.headers, json={"workspace": str(base)}).status_code, 404)
 
     def test_stream_and_persisted_history_keep_tools_separate(self):
         self.login()
@@ -382,7 +433,7 @@ class DeepSeekThinkingTests(unittest.TestCase):
         self.assertTrue({"read_file", "job_output", "cordis_inspect", "mcp_connect", "http_request"} <= first_tools.keys())
         self.assertFalse({"read", "write", "glob", "grep", "bash", "pwsh", "job_kill", "session_event_read"} & first_tools.keys())
         self.assertNotIn("mcp_list", first_tools)
-        self.assertNotIn("plugin_call", first_tools)
+        self.assertIn("plugin_call", first_tools)
         self.assertTrue(first_tools["read_file"]["description"])
         self.assertIn("max_lines", first_tools["read_file"]["parameters"]["properties"])
         self.assertEqual(requests[1]["messages"][-1]["role"], "tool")

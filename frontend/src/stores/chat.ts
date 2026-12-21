@@ -99,9 +99,22 @@ export const useChat = defineStore('chat', () => {
     const info = await api<SystemInfo>('/system')
     if (currentGeneration === generation) system.value = info
   }
-  async function create() {
+  async function setWorkspace(id: string, workspace: string) {
     const currentGeneration = generation
-    const item = await api<Conversation>('/conversations', { method: 'POST' }, csrf())
+    const item = await api<Conversation>(
+      '/conversations/' + id + '/workspace',
+      { method: 'PUT', body: JSON.stringify({ workspace }) },
+      csrf(),
+    )
+    if (generation === currentGeneration) updateConversation(item)
+  }
+  async function create(workspace?: string) {
+    const currentGeneration = generation
+    const item = await api<Conversation>(
+      '/conversations',
+      { method: 'POST', body: workspace ? JSON.stringify({ workspace }) : undefined },
+      csrf(),
+    )
     if (generation !== currentGeneration) throw new Error('登录状态已变化，请重试。')
     updateConversation(item)
     messages.value[item.id] ??= []
@@ -315,6 +328,7 @@ export const useChat = defineStore('chat', () => {
     refreshConversations,
     applyRealtime,
     create,
+    setWorkspace,
     load,
     rename,
     remove,

@@ -1,4 +1,4 @@
-"""Account-scoped MCP grants and advanced tool permissions."""
+"""Account-scoped MCP grants and individual tool preferences."""
 
 import asyncio
 from dataclasses import dataclass
@@ -9,11 +9,12 @@ import time
 from uuid import uuid4
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.sqlite import insert
 
 from ...Tools.mcp_client import mcp_request
 from ...redaction import redact_secrets
-from ..models import MCPConnection, ToolPreferences
+from ..models import DisabledTool, MCPConnection
 
 
 APPROVAL_SECONDS = 120
@@ -58,19 +59,26 @@ class ToolAccess:
     def changed(self, owner):
         self.realtime.publish(owner, {"type": "tool_access.changed"})
 
-    def advanced(self, owner):
+    def disabled(self, owner):
         with self.database.session() as db:
-            row = db.get(ToolPreferences, owner)
-            return bool(row and row.advanced_enabled)
+            return set(db.scalars(select(DisabledTool.name).where(DisabledTool.user_id == owner)))
 
-    def set_advanced(self, owner, enabled):
+    def set_tool(self, owner, name, enabled):
         with self.database.session() as db:
-            row = db.get(ToolPreferences, owner)
-            if row is None:
-                db.add(ToolPreferences(user_id=owner, advanced_enabled=enabled))
+            if enabled:
+                db.execute(delete(DisabledTool).where(DisabledTool.user_id == owner, DisabledTool.name == name))
             else:
-                row.advanced_enabled = enabled
+                db.execute(insert(DisabledTool).values(user_id=owner, name=name).on_conflict_do_nothing())
         self.changed(owner)
+
+    def set_server(self, owner, identity, enabled):
+        with self.database.session() as db:
+            row = db.get(MCPConnection, (owner, identity))
+            if row is None:
+                return False
+            row.enabled = enabled
+        self.changed(owner)
+        return True
 
     def endpoint(self, url=None, configured_server=None):
         if (url is None) == (configured_server is None):
@@ -123,12 +131,12 @@ class ToolAccess:
     def connections(self, owner):
         return [{
             "id": row.id, "name": row.name, "transport": row.transport, "target": row.target,
-            "available": self._resolve(row) is not None,
+            "available": self._resolve(row) is not None, "enabled": row.enabled,
         } for row in self._rows(owner)]
 
     def snapshot(self, owner):
         return {
-            "advanced_enabled": self.advanced(owner),
+            "disabled_tools": sorted(self.disabled(owner)),
             "connections": self.connections(owner),
             "configured_servers": sorted(self.configured),
             "pending": [item.output() for item in self.pending.values() if
@@ -167,6 +175,8 @@ class ToolAccess:
 
     async def request(self, owner, conversation_id, endpoint):
         row = self._row(owner, endpoint.id)
+        if row is not None and not row.enabled:
+            return {"ok": False, "error": "此 MCP 服务已在设置中关闭。"}
         if row is not None and self._resolve(row):
             return {"ok": True, "server_id": row.id, "name": row.name}
         item = next((item for item in self.pending.values() if
@@ -218,6 +228,8 @@ class ToolAccess:
 
     async def call(self, owner, server_id, method, **kwargs):
         row = self._row(owner, server_id)
+        if row is not None and not row.enabled:
+            return {"ok": False, "error": "此 MCP 服务已在设置中关闭。"}
         endpoint = self._resolve(row) if row is not None else None
         if endpoint is None:
             return {"ok": False, "error": "此 MCP 服务尚未连接，或预配置内容已变更。"}

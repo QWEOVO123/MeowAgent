@@ -13,6 +13,7 @@ import {
 } from '@lucide/vue'
 import { useChat } from '../stores/chat'
 import { useAuth } from '../stores/auth'
+import WorkspacePicker from '../components/WorkspacePicker.vue'
 import ChatMessage from '../components/ChatMessage.vue'
 import ToolCard from '../components/ToolCard.vue'
 import ToolQuestion from '../components/ToolQuestion.vue'
@@ -32,7 +33,6 @@ const questionsAvailable = computed(() =>
 )
 const running = computed(() => chat.streamingId === id.value || chat.remoteRunning[id.value])
 const options = ref<RunOptions>()
-const modelName = ref('')
 const attachmentsAvailable = ref(false)
 const draft = ref(''),
   error = ref(''),
@@ -54,9 +54,17 @@ const supportedFiles =
 const showLayoutOption = computed(() =>
   selectedFiles.value.some((file) => /\.(pdf|docx?|pptx?)$/i.test(file.name)),
 )
-const workspaceName = computed(
-  () => chat.system?.workspace.split(/[\\/]/).filter(Boolean).pop() ?? '本地工作区',
+const pendingWorkspace = ref('')
+const workspace = computed(
+  () =>
+    (id.value ? conversation.value?.workspace : pendingWorkspace.value) ||
+    chat.system?.workspace ||
+    '',
 )
+async function selectWorkspace(path: string) {
+  if (id.value) await chat.setWorkspace(id.value, path)
+  else pendingWorkspace.value = path
+}
 const canSend = computed(
   () =>
     Boolean(draft.value.trim() || selectedFiles.value.length) &&
@@ -93,6 +101,7 @@ watch(
   id,
   async (value) => {
     error.value = ''
+    pendingWorkspace.value = ''
     draft.value = ''
     selectedFiles.value = []
     richLayout.value = false
@@ -177,7 +186,7 @@ async function submit() {
   let target = id.value
   try {
     if (!target) {
-      const item = await chat.create()
+      const item = await chat.create(pendingWorkspace.value)
       target = item.id
       await router.replace(`/chat/${target}`)
     }
@@ -223,7 +232,6 @@ function keydown(event: KeyboardEvent) {
         <strong>{{ conversation?.title ?? '新会话' }}</strong>
       </div>
       <div class="header-actions">
-        <span class="model-chip">{{ modelName || 'MeowAgent' }}</span>
         <button
           class="header-button"
           :class="{ pressed: inspector }"
@@ -239,13 +247,9 @@ function keydown(event: KeyboardEvent) {
         <div ref="scrolling" class="message-scroll" @scroll="trackScroll">
           <div v-if="!messages.length && !loading" class="welcome">
             <div class="workspace-path">
-              <span>~/{{ workspaceName }}</span>
+              <span>{{ workspace }}</span>
             </div>
             <h1>从一个任务开始。</h1>
-            <p class="welcome-lead">
-              描述目标，或从下面挑一条。Agent
-              会读文件、跑命令，过程随时可以在右上角的执行记录里查看。
-            </p>
             <div class="suggestion-grid">
               <button
                 v-for="(item, index) in suggestions"
@@ -348,7 +352,12 @@ function keydown(event: KeyboardEvent) {
                 >
                   <Paperclip :size="15" />
                 </button>
-                <span class="composer-context">~/{{ workspaceName }}</span>
+                <WorkspacePicker
+                  :key="id"
+                  :path="workspace"
+                  :disabled="!!running || uploading || loading"
+                  :select="selectWorkspace"
+                />
                 <span v-if="uploading" class="upload-status" role="status">正在上传…</span>
               </div>
               <div class="composer-right">
@@ -357,7 +366,6 @@ function keydown(event: KeyboardEvent) {
                   :conversation="id"
                   @selected="
                     (name, files) => {
-                      modelName = name
                       if (chat.system) chat.system.model = name || '未配置'
                       attachmentsAvailable = files
                     }

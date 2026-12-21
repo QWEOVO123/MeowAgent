@@ -25,9 +25,9 @@ class ConversationService:
             items = db.scalars(select(Conversation).where(Conversation.user_id == user_id).order_by(Conversation.updated_at.desc()).limit(200))
             return [ConversationOutput.model_validate(item) for item in items]
 
-    def create(self, user_id):
+    def create(self, user_id, workspace=None):
         with self.database.session() as db:
-            item = Conversation(user_id=user_id)
+            item = Conversation(user_id=user_id, workspace=workspace)
             db.add(item)
             db.flush()
             return ConversationOutput.model_validate(item)

@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .api import attachments, auth, conversations, harness, realtime, runs, providers, system, tool_access
+from .api import attachments, auth, background, conversations, harness, realtime, runs, providers, system, tool_access
 from .config import Settings
 from .database import Database
 from .security import AuthService
@@ -100,13 +100,13 @@ def create_app(settings: Settings | None = None, *, agent_factory=None):
         else:
             socket_scheme = "wss" if request.url.scheme == "https" else "ws"
             response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; "
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; "
                 f"connect-src 'self' {socket_scheme}://{request.url.netloc}; frame-ancestors 'none'; "
                 "object-src 'none'; base-uri 'self'"
             )
         return response
 
-    for router in (auth.router, conversations.router, runs.router, providers.router, system.router, attachments.router, harness.router, realtime.router, tool_access.router):
+    for router in (auth.router, background.router, conversations.router, runs.router, providers.router, system.router, attachments.router, harness.router, realtime.router, tool_access.router):
         app.include_router(router, prefix="/api")
 
     @app.get("/{path:path}", include_in_schema=False)

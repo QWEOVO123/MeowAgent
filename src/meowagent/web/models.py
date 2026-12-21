@@ -27,14 +27,21 @@ class LoginSession(Base):
     expires_at: Mapped[float] = mapped_column(Float, index=True)
 
 
-class ToolPreferences(Base):
-    __tablename__ = "tool_preferences"
+class Wallpaper(Base):
+    __tablename__ = "wallpapers"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    advanced_enabled: Mapped[bool] = mapped_column(default=False)
+    image: Mapped[bytes]
+
+
+class DisabledTool(Base):
+    __tablename__ = "disabled_tools"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(primary_key=True)
 
 
 class MCPConnection(Base):
     __tablename__ = "mcp_connections"
+    enabled: Mapped[bool] = mapped_column(default=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
@@ -60,6 +67,7 @@ class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    workspace: Mapped[str | None] = mapped_column(nullable=True)
     title: Mapped[str] = mapped_column(String(80), default="新会话")
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
     updated_at: Mapped[float] = mapped_column(Float, default=time.time, index=True)

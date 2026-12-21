@@ -17,6 +17,7 @@ const notificationsEnabled = computed(() => !login.value && !!auth.user)
 watch(
   () => (notificationsEnabled.value ? auth.user?.id : undefined),
   (userId) => {
+    appearance.load(userId)
     if (userId)
       realtime.start(userId, () => (typeof route.params.id === 'string' ? route.params.id : ''))
     else realtime.disconnect()

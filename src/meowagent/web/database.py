@@ -23,6 +23,12 @@ class Database:
         Base.metadata.create_all(self.engine)
         # create_all leaves existing SQLite tables unchanged.
         with self.engine.begin() as conn:
+            mcp = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(mcp_connections)")}
+            if mcp and "enabled" not in mcp:
+                conn.exec_driver_sql("ALTER TABLE mcp_connections ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT 1")
+            fields = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(conversations)")}
+            if fields and "workspace" not in fields:
+                conn.exec_driver_sql("ALTER TABLE conversations ADD COLUMN workspace TEXT")
             columns = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(model_providers)")}
             if columns and "native_tool_search" not in columns:
                 conn.exec_driver_sql(

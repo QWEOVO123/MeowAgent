@@ -1,10 +1,12 @@
 import asyncio
+from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
 from ...Tools.jobs import JOBS
 from ..dependencies import authenticated, authorized_write
-from ..schemas import TitleInput
+from ..schemas import ConversationOutput, TitleInput, WorkspaceInput
+from ..services.workspaces import directory
 from ..security import AuthContext
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -16,9 +18,28 @@ def list_conversations(request: Request, context: AuthContext = Depends(authenti
 
 
 @router.post("", status_code=201)
-async def create(request: Request, context: AuthContext = Depends(authorized_write)):
-    item = await asyncio.to_thread(request.app.state.conversations.create, context.user_id)
+async def create(request: Request, payload: WorkspaceInput | None = None, context: AuthContext = Depends(authorized_write)):
+    workspace = await asyncio.to_thread(directory, payload.workspace) if payload else Path.cwd()
+    item = await asyncio.to_thread(request.app.state.conversations.create, context.user_id, str(workspace))
     request.app.state.realtime.publish(context.user_id, {"type": "conversation.changed", "conversation": item.model_dump()})
+    return item
+
+
+@router.put("/{conversation_id}/workspace")
+async def change_workspace(conversation_id: str, payload: WorkspaceInput, request: Request,
+                           context: AuthContext = Depends(authorized_write)):
+    state = request.app.state
+    workspace = await asyncio.to_thread(directory, payload.workspace)
+    async with state.runtime.guard:
+        with state.database.session() as db:
+            conversation = state.conversations.owned(db, context.user_id, conversation_id)
+            if conversation_id in state.runtime.active:
+                raise HTTPException(409, "请等任务结束后再切换工作区。")
+            if state.runtime.harness.store.read(f"{context.user_id}:{conversation_id}", "worktree"):
+                raise HTTPException(409, "请先让智能体退出当前 Git worktree。")
+            conversation.workspace = str(workspace)
+            item = ConversationOutput.model_validate(conversation)
+        state.realtime.publish(context.user_id, {"type": "conversation.changed", "conversation": item.model_dump()})
     return item
 
 
