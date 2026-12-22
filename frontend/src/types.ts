@@ -1,4 +1,10 @@
+export interface Appearance {
+  theme: 'light' | 'dark'
+  accent: string
+}
+
 export interface User {
+  appearance: Appearance
   id: string
   username: string
   csrf_token: string
@@ -12,6 +18,10 @@ export interface Conversation {
 }
 export interface ToolTrace {
   id: string
+  run_id?: string
+  sequence?: number
+  workspace?: string
+  duration_ms?: number
   name: string
   input: unknown
   output?: unknown

@@ -20,7 +20,12 @@ describe('conversation state isolation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
-    useAuth().user = { id: 'first-user', username: 'tester', csrf_token: 'csrf' }
+    useAuth().user = {
+      id: 'first-user',
+      username: 'tester',
+      csrf_token: 'csrf',
+      appearance: { theme: 'light', accent: '#df702e' },
+    }
   })
 
   it('does not restore a previous account after a delayed initialization', async () => {

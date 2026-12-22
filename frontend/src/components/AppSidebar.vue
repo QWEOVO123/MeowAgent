@@ -73,6 +73,10 @@ async function confirm(value: string) {
     pending.value = false
   }
 }
+function dismissNotice() {
+  if (error.value) error.value = ''
+  else appearance.saveError = ''
+}
 </script>
 
 <template>
@@ -168,9 +172,9 @@ async function confirm(value: string) {
     @close="dialog = null"
     @confirm="confirm"
   />
-  <div v-else-if="error" class="global-notice" role="alert">
-    <span>{{ error }}</span>
-    <button class="icon-button" aria-label="关闭提示" @click="error = ''">
+  <div v-else-if="error || appearance.saveError" class="global-notice" role="alert">
+    <span>{{ error || appearance.saveError }}</span>
+    <button class="icon-button" aria-label="关闭提示" @click="dismissNotice">
       <X :size="14" />
     </button>
   </div>

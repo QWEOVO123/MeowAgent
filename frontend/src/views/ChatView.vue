@@ -46,9 +46,6 @@ const selectedFiles = ref<File[]>([])
 const fileInput = ref<HTMLInputElement>()
 const richLayout = ref(false)
 const uploading = ref(false)
-watch(running, (active, wasActive) => {
-  if (wasActive && !active) inspector.value = false
-})
 const supportedFiles =
   '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.log,.csv,.json,.yaml,.yml,.xls,.xlsx'
 const showLayoutOption = computed(() =>

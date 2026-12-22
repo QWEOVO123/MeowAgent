@@ -227,6 +227,22 @@ class AgentRuntime:
         progress = []
         reasoning = []
         tools = {}
+
+        def trace(tool_id, name):
+            if tool_id not in tools:
+                tools[tool_id] = {
+                    "id": tool_id, "name": name, "input": None,
+                    "run_id": handle["id"], "sequence": len(tools) + 1,
+                    "workspace": public_data(handle["conversation"].get("workspace") or os.getcwd()),
+                }
+            return tools[tool_id]
+
+        def finish(item, outcome):
+            item.update(status=outcome, finished_at=time.time())
+            if "started_at" in item:
+                item["duration_ms"] = max(0, round((item["finished_at"] - item["started_at"]) * 1000))
+            emit({"type": "tool.completed", "tool": item.copy()})
+
         status = "completed"
         error = None
         streamed_text = set()
@@ -302,8 +318,8 @@ class AgentRuntime:
                             progress.append(step)
                         emit({"type": "message.step", "text": step})
                     tool_id = str(event["run_id"])
-                    item = {"id": tool_id, "name": event["name"], "input": public_data(data.get("input")), "status": "running", "started_at": time.time()}
-                    tools[tool_id] = item
+                    item = trace(tool_id, event["name"])
+                    item.update(input=public_data(data.get("input")), status="running", started_at=time.time())
                     emit({"type": "tool.started", "tool": item.copy()})
                 elif kind in {"on_tool_end", "on_tool_error"}:
                     tool_id = str(event["run_id"])
@@ -315,9 +331,9 @@ class AgentRuntime:
                             output = json.loads(output)
                     if isinstance(output, dict) and output.get("ok") is False:
                         failed = True
-                    item = tools.setdefault(tool_id, {"id": tool_id, "name": event["name"], "input": None})
-                    item.update(output=public_data(output), status="failed" if failed else "completed", finished_at=time.time())
-                    emit({"type": "tool.completed", "tool": item.copy()})
+                    item = trace(tool_id, event["name"])
+                    item["output"] = public_data(output)
+                    finish(item, "failed" if failed else "completed")
             with policy.budget.lock:
                 usage_by_call.update(policy.budget.usage)
             if usage_by_call:
@@ -348,8 +364,8 @@ class AgentRuntime:
             if references_token is not None:
                 ATTACHMENT_REFERENCES.reset(references_token)
             for item in tools.values():
-                if item["status"] == "running":
-                    item["status"] = "interrupted"
+                if item.get("status") == "running":
+                    finish(item, "interrupted")
             with self.database.session() as db:
                 message = db.get(Message, handle["message_id"])
                 run = db.get(Run, handle["id"])

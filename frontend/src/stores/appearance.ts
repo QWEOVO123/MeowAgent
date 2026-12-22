@@ -1,20 +1,86 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
-import { apiResponse } from '../api/client'
+import { api, apiResponse } from '../api/client'
+import type { Appearance } from '../types'
 import { useAuth } from './auth'
 
-const THEME_KEY = 'agent-studio.theme'
-
-function savedTheme(): 'light' | 'dark' {
-  try {
-    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'
-  } catch {
-    return 'light'
-  }
-}
+export const DEFAULT_ACCENT = '#df702e'
+const hexColor = /^#[0-9a-f]{6}$/i
 
 export const useAppearance = defineStore('appearance', () => {
+  const auth = useAuth()
+  const accent = ref(DEFAULT_ACCENT)
+  const theme = ref<Appearance['theme']>('light')
+  const saveError = ref('')
+  const guest: Appearance = {
+    theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+    accent: DEFAULT_ACCENT,
+  }
+
+  function paint(value: Appearance) {
+    theme.value = value.theme
+    accent.value = value.accent
+    document.documentElement.dataset.theme = value.theme
+    document.documentElement.style.setProperty('--accent-source', value.accent)
+  }
+
+  let saving = false
+  let pending: Appearance | undefined
+  watch(
+    () => auth.user?.csrf_token,
+    () => {
+      pending = undefined
+      saving = false
+      saveError.value = ''
+      paint(auth.user?.appearance ?? guest)
+    },
+    { immediate: true, flush: 'sync' },
+  )
+
+  async function save(next: Appearance) {
+    const owner = auth.user
+    if (!owner || (next.theme === theme.value && next.accent === accent.value)) return
+    paint(next)
+    saveError.value = ''
+    pending = next
+    if (saving) return
+    saving = true
+    // Serialize writes and keep only the latest choice while a request is in flight.
+    while (pending) {
+      const value = pending
+      pending = undefined
+      try {
+        const saved = await api<Appearance>(
+          '/auth/appearance',
+          {
+            method: 'PUT',
+            body: JSON.stringify(value),
+            keepalive: true,
+          },
+          owner.csrf_token,
+        )
+        if (auth.user?.csrf_token !== owner.csrf_token) return
+        auth.user.appearance = saved
+      } catch {
+        if (auth.user?.csrf_token !== owner.csrf_token) return
+        if (!pending) {
+          paint(auth.user.appearance ?? guest)
+          saveError.value = '外观设置未保存，请稍后重试。'
+        }
+      }
+    }
+    saving = false
+  }
+
+  function setAccent(value: string) {
+    if (hexColor.test(value)) return save({ theme: theme.value, accent: value.toLowerCase() })
+  }
+
+  function setTheme(value: Appearance['theme']) {
+    return save({ theme: value, accent: accent.value })
+  }
+
   const background = ref('')
   let revision = 0
 
@@ -40,22 +106,6 @@ export const useAppearance = defineStore('appearance', () => {
     replace()
     if (userId) void sync('GET').catch(() => console.warn('无法加载账户背景图'))
   }
-  const theme = ref<'light' | 'dark'>(savedTheme())
-
-  function paint() {
-    document.documentElement.dataset.theme = theme.value
-  }
-
-  function setTheme(next: 'light' | 'dark') {
-    theme.value = next
-    paint()
-    try {
-      localStorage.setItem(THEME_KEY, next)
-    } catch {
-      // The session keeps the chosen theme when storage is unavailable.
-    }
-  }
-
   function toggleTheme() {
     setTheme(theme.value === 'dark' ? 'light' : 'dark')
   }
@@ -67,6 +117,7 @@ export const useAppearance = defineStore('appearance', () => {
     ) {
       throw new Error('请选择 16 MiB 以内的 JPEG、PNG 或 WebP 图片。')
     }
+    const owner = auth.user?.csrf_token
     const image = await createImageBitmap(file)
     try {
       const scale = Math.min(1, 1920 / Math.max(image.width, image.height))
@@ -85,7 +136,7 @@ export const useAppearance = defineStore('appearance', () => {
           0.92,
         ),
       )
-      await sync('PUT', jpeg)
+      if (owner && auth.user?.csrf_token === owner) await sync('PUT', jpeg)
     } finally {
       image.close()
     }
@@ -95,5 +146,16 @@ export const useAppearance = defineStore('appearance', () => {
     return sync('DELETE')
   }
 
-  return { background, theme, setTheme, toggleTheme, setBackground, reset, load }
+  return {
+    saveError,
+    background,
+    accent,
+    setAccent,
+    theme,
+    setTheme,
+    toggleTheme,
+    setBackground,
+    reset,
+    load,
+  }
 })

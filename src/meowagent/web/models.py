@@ -27,6 +27,13 @@ class LoginSession(Base):
     expires_at: Mapped[float] = mapped_column(Float, index=True)
 
 
+class UserAppearance(Base):
+    __tablename__ = "user_appearance"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    theme: Mapped[str] = mapped_column(String(5))
+    accent: Mapped[str] = mapped_column(String(7))
+
+
 class Wallpaper(Base):
     __tablename__ = "wallpapers"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

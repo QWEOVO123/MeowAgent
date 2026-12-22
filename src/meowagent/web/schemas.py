@@ -1,9 +1,16 @@
 import json
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..LLM_init.providers import Selection
+
+
+class AppearanceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    theme: Literal["light", "dark"]
+    accent: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 class LoginInput(BaseModel):

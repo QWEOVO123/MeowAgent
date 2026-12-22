@@ -2,13 +2,30 @@ import asyncio
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import delete
+from sqlalchemy.dialects.sqlite import insert
 
 from ..dependencies import authenticated, authorized_write
-from ..models import LoginSession
-from ..schemas import CredentialsInput, LoginInput, PasswordInput
+from ..models import LoginSession, UserAppearance
+from ..schemas import AppearanceInput, CredentialsInput, LoginInput, PasswordInput
 from ..security import AuthContext, COOKIE_NAME
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _profile(request: Request, user: dict):
+    with request.app.state.database.session() as db:
+        saved = db.get(UserAppearance, user["id"])
+        appearance = {"theme": saved.theme, "accent": saved.accent} if saved else {"theme": "light", "accent": "#df702e"}
+    return {**user, "appearance": appearance}
+
+
+@router.put("/appearance")
+def save_appearance(payload: AppearanceInput, request: Request, context: AuthContext = Depends(authorized_write)):
+    values = {"theme": payload.theme, "accent": payload.accent.lower()}
+    with request.app.state.database.session() as db:
+        statement = insert(UserAppearance).values(user_id=context.user_id, **values)
+        db.execute(statement.on_conflict_do_update(index_elements=["user_id"], set_=values))
+    return values
 
 
 @router.post("/login")
@@ -17,12 +34,12 @@ def login(payload: LoginInput, request: Request, response: Response):
     settings = request.app.state.settings
     secure = settings.cookie_secure if settings.cookie_secure is not None else request.url.scheme == "https"
     response.set_cookie(COOKIE_NAME, token, httponly=True, secure=secure, samesite="lax", max_age=settings.session_hours * 3600, path="/")
-    return user
+    return _profile(request, user)
 
 
 @router.get("/me")
-def me(context: AuthContext = Depends(authenticated)):
-    return {"id": context.user_id, "username": context.username, "csrf_token": context.csrf_token}
+def me(request: Request, context: AuthContext = Depends(authenticated)):
+    return _profile(request, {"id": context.user_id, "username": context.username, "csrf_token": context.csrf_token})
 
 
 @router.post("/logout")
@@ -44,7 +61,7 @@ async def username(payload: CredentialsInput, request: Request, response: Respon
     if payload.new_password is not None:
         request.app.state.realtime.revoke(context.user_id)
         response.delete_cookie(COOKIE_NAME, path="/")
-    return {"id": context.user_id, "username": name, "csrf_token": context.csrf_token}
+    return _profile(request, {"id": context.user_id, "username": name, "csrf_token": context.csrf_token})
 
 
 @router.post("/password")

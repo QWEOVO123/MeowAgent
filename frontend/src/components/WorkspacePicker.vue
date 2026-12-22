@@ -165,6 +165,7 @@ dialog {
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--line);
+  border-radius: var(--r-panel);
   box-shadow: var(--shadow);
 }
 dialog::backdrop {

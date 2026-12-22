@@ -244,7 +244,7 @@ dialog {
   width: min(440px, 94vw);
   max-height: 90dvh;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--r-panel);
   padding: 22px;
   box-shadow: var(--shadow);
 }
@@ -299,7 +299,7 @@ button {
 }
 .primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-radius: 9px;
   padding: 10px 14px;
   margin-left: auto;
@@ -344,6 +344,7 @@ p {
   background: var(--accent);
 }
 .switch[aria-checked='true'] span {
+  background: var(--on-accent);
   transform: translateX(16px);
 }
 .warning {

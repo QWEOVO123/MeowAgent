@@ -177,11 +177,11 @@ kbd {
     color 0.12s ease;
 }
 .primary-button {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .primary-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+  background: var(--accent-hover);
 }
 .secondary-button {
   border: 1px solid var(--line-strong);

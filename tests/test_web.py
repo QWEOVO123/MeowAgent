@@ -69,6 +69,20 @@ class WebTests(unittest.TestCase):
         self.headers = {"X-CSRF-Token": response.json()["csrf_token"]}
         return response
 
+    def test_account_appearance(self):
+        defaults = self.login().json()["appearance"]
+        path = "/api/auth/appearance"
+        chosen = {"theme": "dark", "accent": "#0078d4"}
+        self.assertEqual(self.client.put(path, json=chosen).status_code, 403)
+        for invalid in ({"theme": "other"}, {"accent": "red"}, {"user_id": "another"}):
+            self.assertEqual(self.client.put(path, headers=self.headers, json={**chosen, **invalid}).status_code, 422)
+        for accent in ("#abcdef", "#0078D4"):
+            response = self.client.put(path, headers=self.headers, json={**chosen, "accent": accent})
+            self.assertEqual(response.json()["accent"], accent.lower())
+        self.assertEqual(self.client.get("/api/auth/me").json()["appearance"], chosen)
+        self.assertEqual(self.login("another").json()["appearance"], defaults)
+        self.assertEqual(self.login().json()["appearance"], chosen)
+
     def conversation(self):
         response = self.client.post("/api/conversations", headers=self.headers)
         self.assertEqual(response.status_code, 201, response.text)
@@ -236,6 +250,12 @@ class WebTests(unittest.TestCase):
         reply = detail["messages"][-1]
         self.assertEqual(reply["content"], "你好，工作台。")
         self.assertEqual(reply["tool_events"][0]["status"], "completed")
+        trace = reply["tool_events"][0]
+        self.assertEqual(trace, stream[2]["tool"])
+        self.assertEqual(trace["run_id"], stream[0]["run_id"])
+        self.assertEqual(trace["sequence"], 1)
+        self.assertEqual(trace["workspace"], str(Path.cwd()))
+        self.assertGreaterEqual(trace["duration_ms"], 0)
         self.assertFalse(detail["running"])
         self.assertEqual(detail["conversation"]["title"], "hello")
 

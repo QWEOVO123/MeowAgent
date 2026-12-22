@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Check, ExternalLink, Globe, LoaderCircle, Terminal, X } from '@lucide/vue'
+import { computed, ref, nextTick } from 'vue'
+import { Check, ChevronRight, ExternalLink, Globe, LoaderCircle, Terminal, X } from '@lucide/vue'
 import type { ToolTrace } from '../types'
 const props = defineProps<{ tool: ToolTrace }>()
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -76,20 +76,124 @@ const terminal = computed(() => {
 function format(value: unknown) {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 }
+const dialog = ref<HTMLDialogElement>()
+const expanded = ref(false)
+const labels = { running: '运行中', completed: '已完成', failed: '失败', interrupted: '已中断' }
+const status = computed(() => labels[props.tool.status])
+const summary = computed(() => {
+  const args = record(props.tool.input)
+  return [args?.command, args?.path, args?.query, args?.url, args?.pattern, args?.tool_name].find(
+    (value): value is string => typeof value === 'string' && value.length > 0,
+  )
+})
+const duration = computed(() => {
+  const t = props.tool
+  const ms =
+    t.duration_ms ??
+    (t.started_at && t.finished_at
+      ? Math.max(0, Math.round((t.finished_at - t.started_at) * 1000))
+      : null)
+  if (ms == null) return ''
+  return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(2) + ' s'
+})
+function timestamp(time: number, full = false) {
+  const date = new Date(time * 1000)
+  return (
+    (full ? date.toLocaleDateString() + ' ' : '') +
+    date.toLocaleTimeString('zh-CN', { hour12: false })
+  )
+}
+async function showDetails() {
+  expanded.value = true
+  await nextTick()
+  dialog.value?.showModal()
+}
 </script>
 
 <template>
-  <details :class="['tool-card', tool.status]">
-    <summary>
-      <span class="tool-icon"><Globe v-if="web" :size="13" /><Terminal v-else :size="13" /></span>
-      <span class="tool-card-name">{{ tool.name }}</span>
-      <LoaderCircle v-if="tool.status === 'running'" class="spin" :size="13" />
-      <Check v-else-if="tool.status === 'completed'" class="success-text" :size="13" />
-      <X v-else class="danger-text" :size="13" />
-    </summary>
+  <button class="tool-card" type="button" aria-haspopup="dialog" @click="showDetails">
+    <span class="tool-icon"><Globe v-if="web" :size="16" /><Terminal v-else :size="16" /></span>
+    <span class="trace-summary">
+      <strong>{{ tool.name }}</strong>
+      <span v-if="summary" class="trace-preview">{{ summary }}</span>
+      <span class="trace-line">
+        <span :class="['trace-status', tool.status]">
+          <LoaderCircle v-if="tool.status === 'running'" class="spin" :size="11" />
+          <Check v-else-if="tool.status === 'completed'" :size="12" />
+          <X v-else :size="12" />{{ status }}
+        </span>
+        <span v-if="tool.started_at">{{ timestamp(tool.started_at) }}</span>
+        <span v-if="duration">{{ duration }}</span>
+      </span>
+    </span>
+    <ChevronRight :size="15" />
+  </button>
+  <dialog
+    v-if="expanded"
+    ref="dialog"
+    class="trace-dialog"
+    :aria-label="'执行详情 · ' + tool.name"
+    @close="expanded = false"
+    @click.self="dialog?.close()"
+  >
+    <header>
+      <div>
+        <div class="trace-line">
+          执行详情 <span v-if="tool.sequence">本轮第 {{ tool.sequence }} 次调用</span>
+        </div>
+        <h2>{{ tool.name }}</h2>
+      </div>
+      <button
+        type="button"
+        autofocus
+        class="icon-button"
+        aria-label="关闭执行详情"
+        @click="dialog?.close()"
+      >
+        <X :size="17" />
+      </button>
+    </header>
     <div class="tool-detail">
-      <span class="field-label">参数</span>
-      <pre>{{ format(tool.input) }}</pre>
+      <dl class="trace-facts">
+        <div>
+          <dt>状态</dt>
+          <dd :class="['trace-status', tool.status]" role="status">{{ status }}</dd>
+        </div>
+        <div>
+          <dt>耗时</dt>
+          <dd>{{ duration || '—' }}</dd>
+        </div>
+        <div>
+          <dt>开始时间</dt>
+          <dd>{{ tool.started_at ? timestamp(tool.started_at, true) : '—' }}</dd>
+        </div>
+        <div>
+          <dt>结束时间</dt>
+          <dd>{{ tool.finished_at ? timestamp(tool.finished_at, true) : '—' }}</dd>
+        </div>
+      </dl>
+      <dl v-if="tool.workspace || output?.workdir || output?.shell" class="trace-paths">
+        <template v-if="tool.workspace"
+          ><dt>会话工作区</dt>
+          <dd>{{ tool.workspace }}</dd></template
+        >
+        <template v-if="output?.workdir"
+          ><dt>执行目录</dt>
+          <dd>{{ output.workdir }}</dd></template
+        >
+        <template v-if="output?.shell"
+          ><dt>Shell</dt>
+          <dd>{{ output.shell }}</dd></template
+        >
+      </dl>
+      <span class="field-label">调用参数</span>
+      <pre>{{ format(tool.input) ?? '无参数' }}</pre>
+      <p v-if="tool.status === 'running'" class="trace-line">正在执行，结果会自动更新。</p>
+      <p v-else-if="tool.status === 'interrupted'" class="trace-line">
+        调用已中断，未收到最终结果。
+      </p>
+      <p v-if="output?.timed_out" class="danger-text">执行超时</p>
+      <pre v-if="terminal && output?.error" class="danger-text">{{ format(output.error) }}</pre>
       <div v-if="downloads.length" class="source-list">
         <a v-for="file in downloads" :key="file.href" :href="file.href" download>{{ file.name }}</a>
       </div>
@@ -112,7 +216,7 @@ function format(value: unknown) {
       </div>
       <div v-else-if="terminal" class="terminal-output">
         <span class="field-label">{{
-          terminal.exit == null ? terminal.status || '运行中' : `退出码 ${terminal.exit}`
+          terminal.exit == null ? terminal.status || status : `退出码 ${terminal.exit}`
         }}</span>
         <template v-if="terminal.stdout">
           <span class="field-label">stdout</span>
@@ -125,12 +229,27 @@ function format(value: unknown) {
         <p v-if="terminal.truncated" class="field-label">仅显示部分输出</p>
       </div>
       <template v-else-if="tool.output !== undefined">
-        <span class="field-label">结果</span>
+        <span class="field-label">{{ tool.status === 'failed' ? '错误详情' : '执行结果' }}</span>
         <pre>{{ format(tool.output) }}</pre>
       </template>
-      <span v-if="tool.started_at && tool.finished_at" class="field-label"
-        >{{ ((tool.finished_at - tool.started_at) * 1000).toFixed(0) }} ms</span
+
+      <details
+        v-if="
+          (terminal || downloads.length || (web && sources.length)) && tool.output !== undefined
+        "
+        class="raw-output"
       >
+        <summary>查看返回数据</summary>
+        <pre>{{ format(tool.output) }}</pre>
+      </details>
+      <dl class="trace-paths trace-ids">
+        <dt>调用 ID</dt>
+        <dd>{{ tool.id }}</dd>
+        <template v-if="tool.run_id"
+          ><dt>运行 ID</dt>
+          <dd>{{ tool.run_id }}</dd></template
+        >
+      </dl>
     </div>
-  </details>
+  </dialog>
 </template>
