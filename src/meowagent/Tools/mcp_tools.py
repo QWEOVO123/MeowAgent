@@ -19,7 +19,7 @@ def mcp_tools(access):
     ) -> dict:
         """用户明确要求连接 MCP 时使用。提供 HTTP(S) 端点或预配置服务名称之一。
 
-        新端点等待网页确认，已授权端点直接返回 server_id。不要提供凭据或启动命令。
+        每次申请连接都需网页确认。已授权服务请用 mcp_connections 查询。不要提供凭据或启动命令。
         """
         owner, _, conversation = thread_key(runtime).partition(":")
         if not conversation or ":agent-" in conversation:

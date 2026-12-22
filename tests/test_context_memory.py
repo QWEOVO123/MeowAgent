@@ -131,7 +131,8 @@ class ContextMemoryTests(unittest.TestCase):
             with TestClient(create_app(settings)) as client:
                 client.app.state.auth.set_password("tester", "temporary-testing-password", create=True)
                 headers = self.login(client)
-                conversation = client.post("/api/conversations", headers=headers).json()["id"]
+                # The synthetic fixture_log tool has no built-in read-only classification.
+                conversation = client.post("/api/conversations", headers=headers, json={"access_mode": "full"}).json()["id"]
                 path = f"/api/conversations/{conversation}"
                 self.send(client, path, headers, "查服务日志")
                 tool_response = upstream.requests[-1]["messages"]

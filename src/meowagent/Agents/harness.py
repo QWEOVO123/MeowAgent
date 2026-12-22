@@ -23,6 +23,7 @@ from ..Tools.workflow_tools import workflow_tools
 from ..Tools.workspace import WORKSPACE
 from ..Tools.workspace_tools import Downloads, workspace_tools
 from ..web.models import HarnessRecord
+from .permissions import approval_for
 from .harness_store import HarnessStore, thread_key
 
 
@@ -75,11 +76,27 @@ class ToolWorkspace(AgentMiddleware):
                 tool_call_id=request.tool_call["id"], name=name, status="error",
             )
 
+    def _approval(self, request):
+        if self.harness.tool_access:
+            call = request.tool_call
+            return approval_for(thread_key(request.runtime), call["name"], call.get("args", {}))
+
+    @staticmethod
+    def _denied(request):
+        call = request.tool_call
+        return ToolMessage(content='{"ok":false,"error":"未获得用户批准，操作未执行。请勿自动重试。"}',
+                           tool_call_id=call["id"], name=call["name"], status="error")
+
     def wrap_tool_call(self, request, handler):
         if blocked := self._check_call(request):
             return blocked
         token = WORKSPACE.set(self._cwd(request))
         try:
+            if operation := self._approval(request):
+                if not self.harness.tool_access.authorize_sync(thread_key(request.runtime), operation):
+                    return self._denied(request)
+                if blocked := self._check_call(request):
+                    return blocked
             return handler(request)
         finally:
             WORKSPACE.reset(token)
@@ -89,6 +106,11 @@ class ToolWorkspace(AgentMiddleware):
             return blocked
         token = WORKSPACE.set(self._cwd(request))
         try:
+            if operation := self._approval(request):
+                if not await self.harness.tool_access.authorize(thread_key(request.runtime), operation):
+                    return self._denied(request)
+                if blocked := self._check_call(request):
+                    return blocked
             return await handler(request)
         finally:
             WORKSPACE.reset(token)
@@ -123,7 +145,7 @@ class Harness:
             *(mcp_tools(tool_access) if tool_access else ()),
             *(plugin_tools(self.store, settings.plugin_modules) if tool_access else ()),
             *(elevation.tools() if elevation else ()),
-            *workflow_tools(self.catalog),
+            *workflow_tools(self.catalog, self.approve_step),
             self.inspect_tool(),
         ]
 
@@ -142,6 +164,12 @@ class Harness:
             and (connected or item.name not in MCP_ACTIONS)
             and (":agent-" not in key or item.name not in PRIMARY_TOOLS)
         ]
+
+    def approve_step(self, runtime, name, arguments):
+        key = thread_key(runtime)
+        if self.tool_access and (operation := approval_for(key, name, arguments)):
+            if not self.tool_access.authorize_sync(key, operation):
+                raise ValueError("该步骤未获得批准，操作未执行。")
 
     def catalog(self, runtime):
         return self.available_tools(thread_key(runtime), [*self.base_tools, *self.tools])

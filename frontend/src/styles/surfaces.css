@@ -134,3 +134,30 @@
     padding: 1px 2px;
   }
 }
+/* Native dialogs may be teleported outside .app-frame. */
+:root dialog[open],
+:root .chooser .picker,
+:root .conversation-menu,
+:root .notification-panel,
+:root .notification-toast,
+:root .global-notice,
+:root .elevation-pending {
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 12%),
+    var(--shadow);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background:
+      linear-gradient(145deg, rgb(255 255 255 / 8%), transparent 55%),
+      color-mix(in srgb, var(--card) 72%, transparent);
+    -webkit-backdrop-filter: blur(26px) saturate(145%);
+    backdrop-filter: blur(26px) saturate(145%);
+  }
+}
+dialog::backdrop {
+  background: rgb(6 7 10 / 32%);
+}
+dialog[role='alertdialog']::backdrop {
+  background: rgb(6 7 10 / 48%);
+}

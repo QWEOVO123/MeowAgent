@@ -47,6 +47,8 @@ class ElevationClient:
             }
             self.changed(owner)
         except httpx.HTTPStatusError as error:
+            if error.response.status_code == 403:
+                return {"ok": False, "error": "当前账户未获得管理员授予的提权权限。"}
             if error.response.status_code == 422:
                 return {"ok": False, "error": str(error.response.json().get("detail", "提权参数校验失败。"))[:500]}
             return {"ok": False, "error": "提权助手拒绝了请求。"}

@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
 from ...Tools.jobs import JOBS
 from ..dependencies import authenticated, authorized_write
-from ..schemas import ConversationOutput, TitleInput, WorkspaceInput
+from ..schemas import AccessInput, CreateConversationInput, ConversationOutput, TitleInput, WorkspaceInput
 from ..services.workspaces import directory
 from ..security import AuthContext
 
@@ -18,10 +18,27 @@ def list_conversations(request: Request, context: AuthContext = Depends(authenti
 
 
 @router.post("", status_code=201)
-async def create(request: Request, payload: WorkspaceInput | None = None, context: AuthContext = Depends(authorized_write)):
-    workspace = await asyncio.to_thread(directory, payload.workspace) if payload else Path.cwd()
-    item = await asyncio.to_thread(request.app.state.conversations.create, context.user_id, str(workspace))
+async def create(request: Request, payload: CreateConversationInput | None = None, context: AuthContext = Depends(authorized_write)):
+    workspace = await asyncio.to_thread(directory, payload.workspace) if payload and payload.workspace else Path.cwd()
+    item = await asyncio.to_thread(request.app.state.conversations.create, context.user_id, str(workspace),
+                                   payload.access_mode if payload else "workspace")
     request.app.state.realtime.publish(context.user_id, {"type": "conversation.changed", "conversation": item.model_dump()})
+    return item
+
+
+@router.put("/{conversation_id}/access")
+async def change_access(conversation_id: str, payload: AccessInput, request: Request,
+                        context: AuthContext = Depends(authorized_write)):
+    state = request.app.state
+    async with state.runtime.guard:
+        with state.database.session() as db:
+            conversation = state.conversations.owned(db, context.user_id, conversation_id)
+            children = state.runtime.harness.delegation.list(f"{context.user_id}:{conversation_id}")
+            if conversation_id in state.runtime.active or any(child["status"] == "running" for child in children):
+                raise HTTPException(409, "请等任务结束后再切换权限。")
+            conversation.access_mode = payload.access_mode
+            item = ConversationOutput.model_validate(conversation)
+        state.realtime.publish(context.user_id, {"type": "conversation.changed", "conversation": item.model_dump()})
     return item
 
 

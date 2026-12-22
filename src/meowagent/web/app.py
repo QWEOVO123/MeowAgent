@@ -34,12 +34,23 @@ def create_app(settings: Settings | None = None, *, agent_factory=None):
         database.initialize()
         app.state.database = database
         app.state.settings = settings
-        app.state.auth = AuthService(database, settings)
+        if settings.elevation_socket:
+            from .remote_auth import RemoteAuth
+            if not settings.elevation_worker_key:
+                raise RuntimeError("身份验证服务配置不完整。")
+            app.state.auth = RemoteAuth(database, settings)
+        else:
+            app.state.auth = AuthService(database, settings)
         app.state.conversations = ConversationService(database)
         app.state.attachments = AttachmentService(database, settings.data_dir)
         app.state.realtime = RealtimeHub()
         app.state.elevation = None
         if settings.elevation_socket or settings.elevation_broker:
+            from urllib.parse import urlsplit
+            if settings.public_origin and settings.elevation_origin and (
+                urlsplit(settings.public_origin).hostname == urlsplit(settings.elevation_origin).hostname
+            ):
+                raise RuntimeError("审批页和工作台需使用不同的主机名。")
             if not settings.elevation_origin or not settings.elevation_worker_key:
                 raise RuntimeError("提权客户端配置不完整。")
             if sys.platform == "win32":
@@ -50,8 +61,11 @@ def create_app(settings: Settings | None = None, *, agent_factory=None):
             if privileged:
                 raise RuntimeError("Agent 工作进程必须使用普通权限。")
             app.state.elevation = ElevationClient(settings, app.state.realtime)
+            # Commands and terminals spawned by the worker must not inherit the RPC credential.
+            os.environ.pop("AGENT_ELEVATION_WORKER_KEY", None)
         app.state.reminders = ReminderService(database, app.state.realtime)
         app.state.tool_access = ToolAccess(database, settings.mcp_servers, app.state.realtime)
+        app.state.tool_access.loop = asyncio.get_running_loop()
         async with AsyncSqliteSaver.from_conn_string(str(settings.data_dir.resolve() / "checkpoints.sqlite3")) as saver:
             await saver.setup()
             runtime = AgentRuntime(
@@ -71,6 +85,8 @@ def create_app(settings: Settings | None = None, *, agent_factory=None):
                 await app.state.tool_access.close()
                 if app.state.elevation:
                     await app.state.elevation.close()
+        if settings.elevation_socket:
+            app.state.auth.client.close()
         database.engine.dispose()
 
     app = FastAPI(title="Agent Studio API", version="1.0.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

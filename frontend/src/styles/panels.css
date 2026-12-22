@@ -364,9 +364,6 @@
   color: var(--ink);
   box-shadow: var(--shadow);
 }
-.app-dialog::backdrop {
-  background: color-mix(in srgb, var(--ink) 38%, transparent);
-}
 .app-dialog form {
   display: grid;
   gap: 8px;

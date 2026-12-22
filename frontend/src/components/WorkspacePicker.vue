@@ -168,9 +168,6 @@ dialog {
   border-radius: var(--r-panel);
   box-shadow: var(--shadow);
 }
-dialog::backdrop {
-  background: rgba(20, 18, 15, 0.4);
-}
 header {
   justify-content: space-between;
 }

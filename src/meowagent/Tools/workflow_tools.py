@@ -50,7 +50,7 @@ LEGACY_NAMES = {
 }
 
 
-def workflow_tools(catalog):
+def workflow_tools(catalog, approve_step=None):
     def invoke(name, arguments, runtime):
         if not isinstance(name, str):
             raise ValueError("该工具未开放给程序化编排。")
@@ -59,6 +59,8 @@ def workflow_tools(catalog):
             raise ValueError("该工具未开放给程序化编排。")
         if not isinstance(arguments, dict) or "runtime" in arguments:
             raise ValueError("arguments 必须是工具参数对象。")
+        if approve_step:
+            approve_step(runtime, name, arguments)
         action = next((item for item in catalog(runtime) if item.name == name), None)
         if action is None or action.func is None:
             raise ValueError(f"工具 {name} 当前不可用。")

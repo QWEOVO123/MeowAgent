@@ -1,3 +1,4 @@
+import type { AccessMode } from '../types'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, streamRequest } from '../api/client'
@@ -108,11 +109,20 @@ export const useChat = defineStore('chat', () => {
     )
     if (generation === currentGeneration) updateConversation(item)
   }
-  async function create(workspace?: string) {
+  async function setAccess(id: string, access_mode: AccessMode) {
+    const currentGeneration = generation
+    const item = await api<Conversation>(
+      '/conversations/' + id + '/access',
+      { method: 'PUT', body: JSON.stringify({ access_mode }) },
+      csrf(),
+    )
+    if (generation === currentGeneration) updateConversation(item)
+  }
+  async function create(workspace?: string, access_mode: AccessMode = 'workspace') {
     const currentGeneration = generation
     const item = await api<Conversation>(
       '/conversations',
-      { method: 'POST', body: workspace ? JSON.stringify({ workspace }) : undefined },
+      { method: 'POST', body: JSON.stringify({ workspace: workspace || undefined, access_mode }) },
       csrf(),
     )
     if (generation !== currentGeneration) throw new Error('登录状态已变化，请重试。')
@@ -329,6 +339,7 @@ export const useChat = defineStore('chat', () => {
     applyRealtime,
     create,
     setWorkspace,
+    setAccess,
     load,
     rename,
     remove,

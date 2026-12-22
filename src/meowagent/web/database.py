@@ -27,6 +27,8 @@ class Database:
             if mcp and "enabled" not in mcp:
                 conn.exec_driver_sql("ALTER TABLE mcp_connections ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT 1")
             fields = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(conversations)")}
+            if fields and "access_mode" not in fields:
+                conn.exec_driver_sql("ALTER TABLE conversations ADD COLUMN access_mode VARCHAR(16) NOT NULL DEFAULT 'workspace'")
             if fields and "workspace" not in fields:
                 conn.exec_driver_sql("ALTER TABLE conversations ADD COLUMN workspace TEXT")
             columns = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(model_providers)")}

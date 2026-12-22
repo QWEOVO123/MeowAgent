@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { ApiError } from '../api/client'
+import { nextTick, computed, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff } from '@lucide/vue'
 import { useAuth } from '../stores/auth'
@@ -22,6 +23,9 @@ const auth = useAuth(),
   router = useRouter()
 const username = ref(''),
   password = ref(''),
+  code = ref(''),
+  challenge = ref(false),
+  otpField = ref<HTMLInputElement>(),
   visible = ref(false),
   busy = ref(false),
   error = ref('')
@@ -30,10 +34,17 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    await auth.login(username.value.trim(), password.value)
+    await auth.login(username.value.trim(), password.value, code.value || undefined)
     password.value = ''
     await router.replace('/chat')
   } catch (e) {
+    code.value = ''
+    if (e instanceof ApiError && e.status === 428) {
+      challenge.value = true
+      await nextTick()
+      otpField.value?.focus()
+      return
+    }
     error.value = e instanceof Error ? e.message : '暂时无法登录'
   } finally {
     busy.value = false
@@ -63,6 +74,7 @@ async function submit() {
           <input
             id="username"
             v-model="username"
+            :readonly="challenge"
             class="text-input"
             autocomplete="username"
             placeholder="账户名称"
@@ -75,6 +87,7 @@ async function submit() {
             <input
               id="password"
               v-model="password"
+              :readonly="challenge"
               :type="visible ? 'text' : 'password'"
               class="text-input"
               autocomplete="current-password"
@@ -91,6 +104,33 @@ async function submit() {
               <EyeOff v-if="visible" :size="15" /><Eye v-else :size="15" />
             </button>
           </div>
+          <template v-if="challenge">
+            <label for="otp">身份验证器验证码</label>
+            <input
+              id="otp"
+              ref="otpField"
+              class="text-input"
+              v-model="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              placeholder="输入 6 位动态验证码"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              required
+            />
+            <button
+              type="button"
+              class="subtle-button"
+              @click="
+                () => {
+                  challenge = false
+                  code = ''
+                }
+              "
+            >
+              返回账户登录
+            </button>
+          </template>
           <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
           <button type="submit" class="primary-button login-submit" :disabled="busy">
             {{ busy ? '正在验证…' : '进入工作台' }}

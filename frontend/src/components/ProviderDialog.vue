@@ -248,9 +248,6 @@ dialog {
   padding: 22px;
   box-shadow: var(--shadow);
 }
-dialog::backdrop {
-  background: #12100d66;
-}
 fieldset {
   border: 0;
   padding: 0;
@@ -367,8 +364,5 @@ p {
 }
 #search-details p:last-child {
   color: var(--accent-ink);
-}
-dialog[role='alertdialog']::backdrop {
-  background: #100e0a99;
 }
 </style>

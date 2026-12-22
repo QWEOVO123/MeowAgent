@@ -8,7 +8,7 @@ server {
 # Optional Linux elevation approval origin. The workbench origin and this
 # approval origin must use different hostnames. Proxy only the browser pages.
 # upstream agent_approval {
-#     server unix:/run/meowagent/approval.sock;
+#     server unix:/run/meowagent/identity.sock;
 # }
 #
 # server {

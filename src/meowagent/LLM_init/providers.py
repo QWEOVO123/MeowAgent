@@ -1,7 +1,7 @@
 """Provider-independent model selection and per-run inference policy."""
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from threading import Lock
+from threading import Event, Lock
 from typing import Literal
 import os
 import re
@@ -192,6 +192,9 @@ class RunPolicy:
     endpoint: Endpoint | None
     child_effort: Effort
     budget: RunBudget
+    cancelled: Event = field(default_factory=Event, compare=False)
+    access_mode: str = "workspace"
+    workspace: str | None = None
 
 
 CURRENT: ContextVar[RunPolicy | None] = ContextVar("model_policy", default=None)

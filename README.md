@@ -4,6 +4,8 @@
 
 现包含独立的 Vue 3 Web 工作台与 FastAPI 后端：账户登录、会话历史、流式回答、工具执行记录和账户设置。
 
+Linux 用户可直接查看 [Linux 启动](#linux-启动)。本机试用选普通模式，需要独立身份服务和 root 审批时选 systemd 守护模式。
+
 ## Web 工作台
 
 在项目根目录执行：
@@ -94,6 +96,146 @@ Web 和 CLI 都支持长会话。接近输入预算时，Agent 先缩短较早�
 元数据不可用时使用 120,000 Token 的估算输入预算。`AGENT_CONTEXT_TOKEN_BUDGET` 可设置更早压缩的输入上限，
 `AGENT_CONTEXT_KEEP_TOKENS` 可调整近期原文保留目标（默认 16,000 Token）。
 
+## Linux 启动
+
+两种模式任选一种。默认都使用 `127.0.0.1:8000`，不要同时启动。
+
+| 场景 | 启动方式 | 账户管理 |
+| --- | --- | --- |
+| 本机试用、开发、无需提权 | 普通用户运行 `uv run meowagent-web` | `meowagent-user` |
+| 服务器常驻、开机自启、按账户授权提权 | root 启动 `meowagent.service`，服务自动以普通用户运行 Web 和 Agent | root 运行 `meowagent.elevation.daemon` |
+
+### 普通模式
+
+在项目根目录用普通用户执行。需要 Python 3.13 或更高版本、uv、Node.js 和 npm，推荐 Node.js 24。
+
+```bash
+uv sync --locked
+(cd frontend && npm ci && npm run build)
+test -e .env || cp .env.example .env
+uv run meowagent-user create --username tiger
+uv run meowagent-web
+```
+
+首次创建账户时按提示输入至少 12 位的密码。打开 <http://127.0.0.1:8000>，登录后在「设置与工具」添加模型供应商。再次启动只需在同一目录运行 `uv run meowagent-web`，按 Ctrl+C 停止。
+
+远程试用时，可在自己的电脑上运行 `ssh -N -L 18000:127.0.0.1:8000 user@server`，将 `user@server` 换成实际 SSH 账户和服务器地址。保持连接并访问 <http://127.0.0.1:18000>。
+
+### systemd 守护模式
+
+**切换前先备份并停掉普通模式。** 守护进程使用全新的账户库，旧凭据不会导入。重新创建同名账户也不会自动接管历史会话和供应商配置。请使用新的工作台数据目录，避免旧定时任务继续运行。
+
+#### 1. 准备运行环境
+
+以下示例适用于使用 systemd 的 Debian / Ubuntu 服务器。准备好 uv、系统 Python 3.13 或更高版本、util-linux 提供的 `/usr/bin/setpriv`、Nginx、ACL 工具，以及两个不同主机名的 HTTPS 证书。下文以 `agent.example.com` 和 `approve.example.com` 为例，请替换为实际域名。
+
+先用普通用户在源码根目录构建前端。
+
+```bash
+(cd frontend && npm ci && npm run build)
+```
+
+后续命令在 **root 终端** 执行。使用经过审核、由 root 控制的源码副本，包含上一步的 `frontend/dist`，并从该副本根目录开始。示例使用 `/usr/bin/python3.13`，请按实际安装路径调整。解释器、虚拟环境和安装包所在路径须由 root 控制，普通账户不能写入。
+
+```bash
+# 首次部署时创建专用账户，不授予 sudo 权限
+useradd --system --user-group --create-home --home-dir /srv/agent-workspace --shell /usr/sbin/nologin agent-worker
+install -d -o agent-worker -g agent-worker -m 0700 /srv/agent-workspace
+install -d -m 0755 /opt/meowagent /srv/meowagent/frontend/dist
+UV_PROJECT_ENVIRONMENT=/opt/meowagent/venv uv sync --locked --no-dev --no-editable --python /usr/bin/python3.13
+cp -R frontend/dist/. /srv/meowagent/frontend/dist/
+install -o root -g root -m 0644 deploy/meowagent.service /etc/systemd/system/meowagent.service
+```
+
+若已有专用账户，请核对主组、家目录和目录权限，跳过 `useradd`。确保 `agent-worker` 能执行虚拟环境中的 Python，Nginx 能读取静态文件。
+
+#### 2. 初始化配置并创建账户
+
+```bash
+PY=/opt/meowagent/venv/bin/python
+"$PY" -I -m meowagent.elevation.daemon init
+# 首次部署时复制模板，已有配置则保留
+test -e /srv/agent-workspace/.env || install -o agent-worker -g agent-worker -m 0600 .env.example /srv/agent-workspace/.env
+```
+
+编辑 `/etc/meowagent/daemon.json`。必须替换初始化生成的占位审批地址，地址不能带路径或末尾斜杠。
+
+```json
+{
+  "worker_user": "agent-worker",
+  "workspace": "/srv/agent-workspace",
+  "approval_url": "https://approve.example.com",
+  "session_hours": 24
+}
+```
+
+编辑 `/srv/agent-workspace/.env`，替换同名配置，避免重复定义。该文件由普通工作进程读取，不要将它设为 root 服务的 `EnvironmentFile`。
+
+```dotenv
+AGENT_PORT=8000
+AGENT_DATA_DIR=/srv/agent-workspace/.agent-data
+AGENT_FRONTEND_DIST=/srv/meowagent/frontend/dist
+AGENT_ALLOWED_HOSTS=["agent.example.com","127.0.0.1","localhost"]
+AGENT_PUBLIC_ORIGIN=https://agent.example.com
+AGENT_COOKIE_SECURE=true
+```
+
+创建工作台账户。新账户默认没有提权资格。仅对允许申请 root 操作的账户执行最后一条命令。
+
+```bash
+"$PY" -I -m meowagent.elevation.daemon create --username tiger
+# 可选
+"$PY" -I -m meowagent.elevation.daemon grant --username tiger
+```
+
+#### 3. 启动服务并接入 HTTPS
+
+```bash
+systemctl daemon-reload
+systemctl enable --now meowagent.service
+systemctl status meowagent.service --no-pager
+curl -fsS http://127.0.0.1:8000/ -o /dev/null && echo 'Web OK'
+```
+
+守护进程自动拉起 Web 进程，无需另开 `meowagent-web`。本机 curl 只检查网页是否可用，启用安全 Cookie 后请从 HTTPS 工作台登录。
+
+将 [Nginx 示例](deploy/nginx.conf.example) 复制到 Nginx 已加载的站点配置目录。替换域名、证书路径和静态目录，取消示例中审批 upstream 和审批 server 两段配置的注释。
+
+- 工作台域名提供静态文件，并将 `/api/` 转发到 `127.0.0.1:8000`。保留 SSE 和 WebSocket 设置。
+- 审批域名仅代理 `/approve/` 到 `/run/meowagent/identity.sock`，其他路径返回 404。**不要对外开放 /internal/。**
+- socket 权限为 0660，属主为 root，属组为普通执行账户的主组。下例单独授权 Nginx 工作进程访问。若发行版使用 `nginx` 用户，请替换 `www-data`。每次服务重启或主机重启后 socket 都会重建，需重新应用 ACL。
+
+```bash
+setfacl -m u:www-data:rw /run/meowagent/identity.sock
+nginx -t && systemctl reload nginx
+```
+
+访问工作台域名并登录。可在「设置与工具 → 账户安全」绑定身份验证器。收到提权申请时，在独立审批域名核对操作并重新输入发起申请的 MeowAgent 用户名和密码。
+
+#### 4. 日常维护与排错
+
+```bash
+# 查看最近的日志
+journalctl -u meowagent.service -n 80 --no-pager
+# 更新配置后重启，并恢复审批代理权限
+systemctl restart meowagent.service
+setfacl -m u:www-data:rw /run/meowagent/identity.sock
+# 停止服务
+systemctl stop meowagent.service
+```
+
+| 现象 | 优先检查 |
+| --- | --- |
+| 启动后立即退出 | 查看日志，检查 approval_url、工作目录、端口占用，以及安装路径是否由 root 控制 |
+| 工作台返回 404 | 检查静态目录和 AGENT_FRONTEND_DIST 下是否有 index.html |
+| 普通模式密码无法登录 | 使用守护进程的 create 命令重新创建账户 |
+| 审批页返回 502 | 检查 socket 路径、Nginx 工作进程用户和 ACL |
+| 账户不能申请提权 | 核对是否已对该账户执行 grant |
+
+root 可运行 `/opt/meowagent/venv/bin/python -I -m meowagent.elevation.daemon 操作 --username tiger`，将「操作」替换为 `grant`、`revoke`、`reset-password` 或 `reset-totp`。撤销授权会阻止尚未批准的请求，已经开始的操作不会被终止。
+
+备份时分别保存 `/etc/meowagent`、`/var/lib/meowagent` 和工作台的 `AGENT_DATA_DIR`。前两者仅供 root 访问。守护进程负责身份校验，普通 Web 进程仍会转发登录凭据，请在可信主机上部署。
+
 ## 安装和运行
 
 ```powershell
@@ -130,35 +272,36 @@ Web 的「设置与工具」会显示当前账号可调用的工具。CLI 默认
 `run_code` 通过 Python 子进程编排工具，`workflow` 接受声明式步骤。普通命令、终端和 Python 进程沿用当前应用的系统权限。
 程序化编排和浏览器按本项目的工具参数调用，工具清单可用 `cordis_inspect` 查询。
 
+### 账户与身份验证器
+
+在「设置与工具 → 账户安全 → 身份验证器」输入当前密码，用 Google 身份验证器扫码或手动输入密钥，再输入六位动态验证码。二维码由后端本地生成，十分钟内有效。启用或关闭会注销其他设备。登录先验证用户名和密码，已绑定的账户还要输入动态验证码。同一组验证码只能成功使用一次，刚绑定后请等下一组再登录。请保持服务器和手机时钟同步。
+
+普通模式请一起备份数据目录中的数据库和 `totp.key`。手机丢失时，可在可信主机终端运行 `meowagent-user reset-totp --username tiger`，验证当前密码后解除绑定并注销所有会话。Linux 守护模式使用下方的 root 管理命令。
+
 ### 管理员权限
 
-用 `python -I -m meowagent.elevation.launcher` 启动网页工作台和审批助手。Agent 用 `elevated_tool_request` 申请一次目录查询、文件读写、Shell、Python 或固定步骤的工作流。网页提示会打开独立审批页，展示本次实际参数。审批有效两分钟，每次只能执行一次。执行结果随后回到对话。
-提交时设置 `background=true` 可先取得任务 ID，再用 `elevated_job_output` 查询状态和结果。
+Agent 用 `elevated_tool_request` 申请单次操作。独立审批页展示请求参数，必须重新输入发起申请的 MeowAgent 用户名和密码。无需另设审批密钥。TOTP 用于工作台登录。审批有效两分钟，执行一次后失效。后台操作可用 `elevated_job_output` 查询。请逐项检查命令、路径和依赖，批准的 Shell 或 Python 可执行管理员操作。
 
-部署时生成独立的长随机审批密钥，只把 SHA-256 的十六进制摘要写入 `--approval-key-hash-file` 指定的文件。原始密钥由管理员保管，在独立审批页输入。可用下面的命令从终端安全输入密钥并得到摘要。
+**Windows** 从普通桌面启动 `python -I -m meowagent.elevation.launcher`。使用工作台账户复核，执行时仍显示 UAC。审批地址默认为 `http://localhost:8765`，工作台为 `http://127.0.0.1:8000`。使用管理员维护的安装目录和非 editable 安装。
 
-    python -c "from getpass import getpass; from hashlib import sha256; print(sha256(getpass().encode()).hexdigest())"
+Linux 的安装、授权与运维步骤见 [Linux 启动](#linux-启动)。
 
-**Windows** 从普通桌面启动，不需要新建 Windows 账户。审批地址默认是 `http://localhost:8765`，独立于工作台的 `http://127.0.0.1:8000`。批准后，Windows 用 `runas` 启动一次性助手并按系统策略显示 UAC。启动提权助手前会检查 Python 环境与包的安装权限。请使用管理员维护的安装目录和非 editable 安装。
+### Web 会话权限
 
-    python -I -m meowagent.elevation.launcher --approval-key-hash-file C:\path\to\approval.sha256
+在输入框下方的工作区旁选择权限。新会话和升级前的会话默认使用「工作区内修改」。选择按会话保存，子智能体和定时任务沿用该会话的权限。任务运行期间不能切换。
 
-Windows 两个进程沿用同一个登录账号，操作系统授权由 UAC 提供。当前 Windows 启动器使用普通令牌启动。
+- **仅查看**。修改文件、执行 Shell 或 Python、启动后台命令等操作需要逐次批准。
+- **工作区内修改**。工作区内的文件修改可直接执行，工作区外写入及命令执行需要批准。
+- **完全访问**。跳过上述审批，已关闭的工具仍然不可用。MCP 连接和系统提权仍需独立审批。
 
-**Linux 无界面服务器** 从 root 控制的 Python 安装启动，例如 `/opt/meowagent/venv`。预先创建无 sudo 权限的专用普通账号并授予其工作目录和 Web 数据目录的读写权限。审批密钥摘要和 Unix socket 的父目录由 root 管理，摘要文件只允许 root 读写。通过独立的 HTTPS 域名代理 socket 的 `/approve/` 路由。
+三档都允许读取和搜索工作区外的文件，专用工具原有的敏感路径过滤仍然有效。审批只控制工具调用，获批的程序仍拥有后端进程的系统权限。网络请求和已授权的 MCP 服务仍按原有工具开关管理。
 
-    nohup /opt/meowagent/venv/bin/python -I -m meowagent.elevation.launcher \
-        --worker-user agent-worker --workspace /srv/agent-workspace \
-        --approval-key-hash-file /etc/meowagent/approval.sha256 \
-        --approval-socket /run/meowagent/approval.sock \
-        --approval-url https://approve.example.com > /var/log/meowagent.log 2>&1 &
-
-Linux 工具进程以专用账号运行，并清除附加组和 capabilities，启用 `no_new_privs`。提权文件操作使用绝对路径，验证文件版本和路径所有权。审批任意 Shell 或 Python 内容会以管理员权限执行该内容，命令中引用的脚本和依赖也应来自受信任位置。
+普通操作等待确认最多 30 分钟，MCP 连接默认等待 2 分钟。关闭浏览器后，后端仍会等待，重新登录同一账户可继续处理。后端重启后待审批请求失效。
 
 ### MCP 连接与工具开关
 
 - 在「设置与工具 → MCP 连接」输入 Streamable HTTP 的端点并点击「连接」。本地 stdio 服务由部署者在 `AGENT_MCP_SERVERS` 配置启动参数，网页按名称连接。
-- 也可以在聊天中告诉 Agent 端点或预配置名称。首次连接时，网页会弹出确认框。握手成功后，授权按账号保存，同一端点下次可以直接使用。可以在设置中移除连接以撤回授权。
+- 也可以在聊天中告诉 Agent 端点或预配置名称。每次模型调用专用工具 `mcp_connect` 申请连接时，网页都会弹出确认框。握手成功后，授权按账号保存，同一端点下次可以直接使用。可以在设置中移除连接以撤回授权。
 - LSP 是内置工具。配置 `AGENT_LSP_SERVERS` 后，Agent 可查询定义、引用、实现和悬停信息。
 - 工具和已授权的 MCP 服务默认开启，可按账户单独关闭和恢复。关闭后会阻止后续调用，已开始的操作会继续运行。关闭 MCP 服务会保留连接配置。Agent 可以使用 `AGENT_PLUGIN_MODULES` 中预装的本地插件。插件模块通过 `AGENT_TOOLS` 字典声明可调用函数。可单独关闭插件管理和插件调用工具。
 

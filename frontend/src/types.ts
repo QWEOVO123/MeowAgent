@@ -4,12 +4,15 @@ export interface Appearance {
 }
 
 export interface User {
+  totp_enabled?: boolean
   appearance: Appearance
   id: string
   username: string
   csrf_token: string
 }
+export type AccessMode = 'view' | 'workspace' | 'full'
 export interface Conversation {
+  access_mode?: AccessMode
   workspace?: string | null
   id: string
   title: string
@@ -124,6 +127,20 @@ export interface ReminderNotification {
   read: boolean
 }
 
+export interface OperationApproval {
+  id: string
+  conversation_id: string
+  expires_at: number
+  operation: {
+    tool: string
+    agent: string | null
+    mode: AccessMode
+    directory: string
+    target: string | null
+    arguments: Record<string, unknown>
+  }
+}
+
 export interface McpApproval {
   id: string
   transport: 'http' | 'stdio'
@@ -136,7 +153,7 @@ export interface ToolAccessSnapshot {
   tools: SystemInfo['tools']
   disabled_tools: string[]
   configured_servers: string[]
-  pending: McpApproval[]
+  pending: (McpApproval | OperationApproval)[]
   elevation_requests: { id: string; tool: string; reason: string; approval_url: string }[]
   connections: {
     id: string

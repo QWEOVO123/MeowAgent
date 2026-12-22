@@ -27,6 +27,18 @@ class LoginSession(Base):
     expires_at: Mapped[float] = mapped_column(Float, index=True)
 
 
+class ElevationGrant(Base):
+    __tablename__ = "elevation_grants"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+
+class UserTotp(Base):
+    __tablename__ = "user_totp"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    encrypted_secret: Mapped[str] = mapped_column(Text)
+    last_step: Mapped[int] = mapped_column(Integer)
+
+
 class UserAppearance(Base):
     __tablename__ = "user_appearance"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -74,6 +86,7 @@ class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=identifier)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    access_mode: Mapped[str] = mapped_column(String(16), default="workspace")
     workspace: Mapped[str | None] = mapped_column(nullable=True)
     title: Mapped[str] = mapped_column(String(80), default="新会话")
     created_at: Mapped[float] = mapped_column(Float, default=time.time)

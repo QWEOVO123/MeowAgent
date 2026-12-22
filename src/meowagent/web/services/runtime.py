@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import suppress
 from copy import deepcopy
+from dataclasses import replace
 import json
 import os
 import re
@@ -94,6 +95,7 @@ class AgentRuntime:
         async with self.guard:
             with self.database.session() as db:
                 conversation = ConversationService.owned(db, user_id, conversation_id)
+                policy = replace(policy, access_mode=conversation.access_mode, workspace=conversation.workspace or os.getcwd())
                 if conversation_id in self.active:
                     raise HTTPException(409, "这个会话已有任务正在运行。")
                 if len(self.active) >= self.settings.max_parallel_runs:
@@ -401,6 +403,7 @@ class AgentRuntime:
     def _cancel_run(handle):
         if not handle["cancelled"]:
             handle["cancelled"] = True
+            handle["policy"].cancelled.set()
             if handle["executing"]:
                 handle["task"].cancel()
 

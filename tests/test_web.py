@@ -69,6 +69,37 @@ class WebTests(unittest.TestCase):
         self.headers = {"X-CSRF-Token": response.json()["csrf_token"]}
         return response
 
+    def test_totp_enrollment_login_replay_and_disable(self):
+        import pyotp
+        import time
+        from unittest.mock import patch
+        self.login()
+        base = "/api/auth/totp/"
+        payload = {"password": PASSWORD}
+        self.assertEqual(self.client.post(base + "setup", json=payload).status_code, 403)
+        setup = self.client.post(base + "setup", headers=self.headers, json=payload).json()
+        self.assertTrue(setup["qr"].startswith("data:image/png;base64,"))
+        otp = pyotp.TOTP(setup["secret"])
+        now = int(time.time())
+        enable = dict(payload, enrollment=setup["enrollment"], code=otp.at(now))
+        self.assertTrue(self.client.post(base + "enable", headers=self.headers, json=enable).json()["totp_enabled"])
+        self.client.post("/api/auth/logout", headers=self.headers)
+        login = "/api/auth/login"
+        data = dict(payload, username="tester")
+        self.assertEqual(self.client.post(login, json=data).status_code, 428)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.client.post(login, json=dict(data, code=enable["code"])).status_code, 401)
+        with patch("meowagent.web.security.time.time", return_value=now + 30):
+            data["code"] = otp.at(now + 30)
+            user = self.client.post(login, json=data).json()
+            self.assertTrue(user["totp_enabled"])
+            self.assertEqual(self.client.post(login, json=data).status_code, 401)
+            self.assertNotIn(setup["secret"], self.client.get("/api/auth/me").text)
+            response = self.client.post(base + "disable", headers={"X-CSRF-Token": user["csrf_token"]},
+                                        json=dict(payload, code=otp.at(now + 60)))
+            self.assertFalse(response.json()["totp_enabled"])
+        self.assertFalse(self.login().json()["totp_enabled"])
+
     def test_account_appearance(self):
         defaults = self.login().json()["appearance"]
         path = "/api/auth/appearance"

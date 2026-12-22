@@ -633,15 +633,10 @@ details[open] > summary .reasoning-chevron {
   border-radius: var(--r-panel);
   box-shadow: var(--shadow);
   overflow: hidden;
-  backdrop-filter: var(--surface-filter, none);
 }
 .trace-dialog[open] {
   display: flex;
   flex-direction: column;
-}
-.trace-dialog::backdrop {
-  background: rgb(8 10 15 / 36%);
-  backdrop-filter: blur(4px);
 }
 .trace-dialog header {
   display: flex;

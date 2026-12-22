@@ -18,7 +18,8 @@ import ChatMessage from '../components/ChatMessage.vue'
 import ToolCard from '../components/ToolCard.vue'
 import ToolQuestion from '../components/ToolQuestion.vue'
 import ReasoningSelector from '../components/ReasoningSelector.vue'
-import type { RunOptions } from '../types'
+import AccessPicker from '../components/AccessPicker.vue'
+import type { AccessMode, RunOptions } from '../types'
 
 const chat = useChat(),
   auth = useAuth(),
@@ -51,6 +52,22 @@ const supportedFiles =
 const showLayoutOption = computed(() =>
   selectedFiles.value.some((file) => /\.(pdf|docx?|pptx?)$/i.test(file.name)),
 )
+const pendingMode = ref<AccessMode>('workspace')
+const savingMode = ref(false)
+async function selectMode(mode: AccessMode) {
+  if (!id.value) {
+    pendingMode.value = mode
+    return
+  }
+  savingMode.value = true
+  try {
+    await chat.setAccess(id.value, mode)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '权限切换失败'
+  } finally {
+    savingMode.value = false
+  }
+}
 const pendingWorkspace = ref('')
 const workspace = computed(
   () =>
@@ -66,6 +83,7 @@ const canSend = computed(
   () =>
     Boolean(draft.value.trim() || selectedFiles.value.length) &&
     !!options.value &&
+    !savingMode.value &&
     (!selectedFiles.value.length || attachmentsAvailable.value) &&
     !running.value &&
     !chat.streamingId &&
@@ -99,6 +117,7 @@ watch(
   async (value) => {
     error.value = ''
     pendingWorkspace.value = ''
+    pendingMode.value = 'workspace'
     draft.value = ''
     selectedFiles.value = []
     richLayout.value = false
@@ -183,10 +202,13 @@ async function submit() {
   let target = id.value
   try {
     if (!target) {
-      const item = await chat.create(pendingWorkspace.value)
+      const item = await chat.create(pendingWorkspace.value, pendingMode.value)
+      if (!item.access_mode) throw new Error('后端尚未支持权限管理，请重启新版后端。')
       target = item.id
       await router.replace(`/chat/${target}`)
     }
+    if (!conversation.value?.access_mode)
+      throw new Error('无法确认会话权限，请刷新页面并检查后端版本。')
     const attachments = files.length ? await chat.uploadAttachments(target, files, rich) : []
     if (id.value !== target) {
       await chat.discardAttachments(target, attachments)
@@ -354,6 +376,14 @@ function keydown(event: KeyboardEvent) {
                   :path="workspace"
                   :disabled="!!running || uploading || loading"
                   :select="selectWorkspace"
+                />
+                <AccessPicker
+                  :key="'access-' + id"
+                  :mode="id ? (conversation?.access_mode ?? 'workspace') : pendingMode"
+                  :disabled="
+                    !!running || uploading || loading || savingMode || (!!id && !conversation)
+                  "
+                  @select="selectMode"
                 />
                 <span v-if="uploading" class="upload-status" role="status">正在上传…</span>
               </div>

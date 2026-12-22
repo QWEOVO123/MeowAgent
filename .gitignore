@@ -33,6 +33,8 @@ node_modules/
 .agent-worktrees/
 *.sqlite3
 *.sqlite3-*
+totp.key
+providers.key
 *.tsbuildinfo
 
 # Local UI preview harness and screenshots

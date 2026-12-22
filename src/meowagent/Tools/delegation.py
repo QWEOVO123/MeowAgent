@@ -1,7 +1,7 @@
 """Bounded local child agents."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
 from threading import Condition, Event
@@ -80,7 +80,7 @@ class Delegation:
             return child.summary()
 
     def _run(self, policy, child, messages):
-        token = CURRENT.set(policy)
+        token = CURRENT.set(replace(policy, cancelled=child.cancel) if policy else None)
         workspace = WORKSPACE.set(child.cwd)
         result = ""
         status = "completed"

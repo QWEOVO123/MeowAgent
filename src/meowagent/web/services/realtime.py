@@ -41,8 +41,8 @@ class RealtimeHub:
                 client.close(1013)
                 self.disconnect(user_id, client)
 
-    def revoke(self, user_id: str, session_hash: str | None = None):
+    def revoke(self, user_id: str, session_hash: str | None = None, *, except_session: str | None = None):
         for client in tuple(self.clients.get(user_id, ())):
-            if session_hash is None or client.session_hash == session_hash:
+            if client.session_hash != except_session and (session_hash is None or client.session_hash == session_hash):
                 client.close(4401)
                 self.disconnect(user_id, client)

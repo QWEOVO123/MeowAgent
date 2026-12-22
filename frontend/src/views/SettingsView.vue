@@ -5,6 +5,7 @@ import { useChat } from '../stores/chat'
 import { useAuth } from '../stores/auth'
 import ProviderSettings from '../components/ProviderSettings.vue'
 import AppearanceSettings from '../components/AppearanceSettings.vue'
+import TotpSettings from '../components/TotpSettings.vue'
 import ToolAccessSettings from '../components/ToolAccessSettings.vue'
 const chat = useChat(),
   auth = useAuth(),
@@ -119,6 +120,7 @@ async function updateCredentials() {
               <p>可以单独修改用户名或密码。修改密码后需要重新登录。</p>
             </div>
           </div>
+          <TotpSettings />
           <form class="password-form" @submit.prevent="updateCredentials">
             <label for="current-username">当前用户名</label>
             <input

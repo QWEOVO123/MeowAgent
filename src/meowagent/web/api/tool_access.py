@@ -64,7 +64,7 @@ async def disconnect(server_id: str, request: Request, context=Depends(authorize
 async def decide(request_id: str, payload: ApprovalInput, request: Request, context=Depends(authorized_write)):
     result = await request.app.state.tool_access.decide(context.user_id, request_id, payload.approve)
     if result is None:
-        raise HTTPException(404, "该连接申请已处理或已过期。")
+        raise HTTPException(404, "该操作申请已处理或已过期。")
     return connection_response(result)
 
 

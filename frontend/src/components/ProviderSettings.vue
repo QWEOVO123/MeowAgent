@@ -11,6 +11,8 @@ const auth = useAuth()
 const chat = useChat()
 const rows = ref<Provider[]>([])
 const dialog = ref<InstanceType<typeof ProviderDialog>>()
+const removal = ref<HTMLDialogElement>()
+const candidate = ref<Provider>()
 const busy = ref('loading')
 const error = ref('')
 const notice = ref('')
@@ -37,12 +39,16 @@ function saved(row: Provider, refreshed = false) {
   notice.value = row.name + (refreshed ? ' 的模型列表已刷新。' : ' 已保存，可在对话中选择模型。')
   void chat.refreshSystem().catch(() => {})
 }
+function requestRemoval(row: Provider) {
+  candidate.value = row
+  removal.value?.showModal()
+}
+function confirmRemoval() {
+  if (!candidate.value || busy.value) return
+  removal.value?.close()
+  void act(candidate.value, true)
+}
 async function act(row: Provider, remove = false) {
-  if (
-    remove &&
-    !window.confirm('删除供应商「' + row.name + '」和已保存的密钥？已有对话记录会保留。')
-  )
-    return
   busy.value = row.id
   error.value = notice.value = ''
   try {
@@ -103,7 +109,7 @@ async function act(row: Provider, remove = false) {
           <button type="button" :disabled="!!busy" @click="act(p)">
             <RefreshCw :size="13" />{{ busy === p.id ? '处理中…' : '刷新模型' }}
           </button>
-          <button type="button" :disabled="!!busy" class="remove" @click="act(p, true)">
+          <button type="button" :disabled="!!busy" class="remove" @click="requestRemoval(p)">
             <Trash2 :size="13" />删除
           </button>
         </div>
@@ -111,6 +117,24 @@ async function act(row: Provider, remove = false) {
       </article>
     </div>
     <ProviderDialog ref="dialog" @saved="saved" />
+    <dialog
+      ref="removal"
+      class="app-dialog"
+      role="alertdialog"
+      aria-labelledby="remove-provider"
+      @close="candidate = undefined"
+    >
+      <h2 id="remove-provider">删除供应商？</h2>
+      <p>将删除「{{ candidate?.name }}」和已保存的密钥。已有对话记录会保留。</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary-button" autofocus @click="removal?.close()">
+          取消
+        </button>
+        <button type="button" class="remove" :disabled="!!busy" @click="confirmRemoval">
+          确认删除
+        </button>
+      </div>
+    </dialog>
   </section>
 </template>
 <style scoped>

@@ -25,6 +25,7 @@ const chat = useChat(),
   appearance = useAppearance(),
   route = useRoute(),
   router = useRouter()
+const local = ['localhost', '127.0.0.1'].includes(window.location.hostname)
 const mobileOpen = ref(false),
   menu = ref<string | null>(null),
   error = ref('')
@@ -88,8 +89,8 @@ function dismissNotice() {
     <RouterLink to="/chat" class="brand" @click="mobileOpen = false">
       <span class="brand-mark" aria-hidden="true" />
       <span>
-        <span class="brand-name">Agent Studio</span>
-        <span class="brand-note">本地工作台</span>
+        <span class="brand-name">MeowAgent</span>
+        <span class="brand-note">{{ local ? '本地访问' : '远程访问' }}</span>
       </span>
     </RouterLink>
     <button class="new-chat" @click="newChat"><Plus :size="15" />新对话</button>

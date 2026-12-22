@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert
 
+from ...LLM_init.providers import CURRENT
 from ...Tools.mcp_client import mcp_request
 from ...redaction import redact_secrets
 from ..models import DisabledTool, MCPConnection
@@ -37,7 +38,6 @@ class Approval:
     future: asyncio.Future
     id: str
     expires_at: float
-    waiters: int = 0
     deciding: bool = False
 
     def output(self):
@@ -47,12 +47,27 @@ class Approval:
         }
 
 
+@dataclass
+class OperationApproval:
+    id: str
+    owner: str
+    conversation_id: str
+    operation: dict
+    expires_at: float
+    future: asyncio.Future
+
+    def output(self):
+        return {"id": self.id, "conversation_id": self.conversation_id, "operation": self.operation,
+                "expires_at": self.expires_at}
+
+
 class ToolAccess:
     def __init__(self, database, configured_servers, realtime):
         self.database = database
         self.configured = configured_servers
         self.realtime = realtime
         self.cwd = Path.cwd().resolve()
+        self.operations: dict[str, OperationApproval] = {}
         self.pending: dict[str, Approval] = {}
         self.connecting: dict[tuple[str, str], asyncio.Task] = {}
 
@@ -140,7 +155,9 @@ class ToolAccess:
             "connections": self.connections(owner),
             "configured_servers": sorted(self.configured),
             "pending": [item.output() for item in self.pending.values() if
-                        item.owner == owner and not item.deciding and item.expires_at > time.time()],
+                        item.owner == owner and not item.deciding and item.expires_at > time.time()] +
+                       [item.output() for item in self.operations.values()
+                        if item.owner == owner and item.expires_at > time.time()],
         }
 
     async def _connect(self, owner, endpoint):
@@ -177,19 +194,12 @@ class ToolAccess:
         row = self._row(owner, endpoint.id)
         if row is not None and not row.enabled:
             return {"ok": False, "error": "此 MCP 服务已在设置中关闭。"}
-        if row is not None and self._resolve(row):
-            return {"ok": True, "server_id": row.id, "name": row.name}
-        item = next((item for item in self.pending.values() if
-                     item.owner == owner and item.endpoint.id == endpoint.id and
-                     (item.deciding or item.expires_at > time.time())), None)
-        if item is None:
-            if sum(item.owner == owner for item in self.pending.values()) >= 8:
-                return {"ok": False, "error": "待审批请求过多，请先在网页处理已有请求。"}
-            item = Approval(owner, endpoint, conversation_id, asyncio.Event(), asyncio.get_running_loop().create_future(),
-                            uuid4().hex, time.time() + APPROVAL_SECONDS)
-            self.pending[item.id] = item
-            self.changed(owner)
-        item.waiters += 1
+        if sum(item.owner == owner for item in self.pending.values()) >= 8:
+            return {"ok": False, "error": "待审批请求过多，请先在网页处理已有请求。"}
+        item = Approval(owner, endpoint, conversation_id, asyncio.Event(), asyncio.get_running_loop().create_future(),
+                        uuid4().hex, time.time() + APPROVAL_SECONDS)
+        self.pending[item.id] = item
+        self.changed(owner)
         try:
             if not item.decision.is_set():
                 await asyncio.wait_for(item.decision.wait(), max(0, item.expires_at - time.time()))
@@ -197,11 +207,48 @@ class ToolAccess:
         except TimeoutError:
             return {"ok": False, "error": "等待网页 MCP 连接确认超时。"}
         finally:
-            item.waiters -= 1
-            if not item.waiters and self.pending.pop(item.id, None):
+            if self.pending.pop(item.id, None):
                 self.changed(owner)
 
+    async def authorize(self, key, operation):
+        owner, _, conversation = key.partition(":")
+        if sum(item.owner == owner for item in self.operations.values()) >= 32:
+            return False
+        item = OperationApproval(uuid4().hex, owner, conversation.split(":")[0], operation,
+                                 time.time() + 1800, asyncio.get_running_loop().create_future())
+        self.operations[item.id] = item
+        self.changed(owner)
+        try:
+            return await asyncio.wait_for(item.future, 1800)
+        except TimeoutError:
+            return False
+        finally:
+            self.operations.pop(item.id, None)
+            self.changed(owner)
+
+    def authorize_sync(self, key, operation):
+        # Child agents and workflow tools run in worker threads.
+        policy = CURRENT.get()
+        future = asyncio.run_coroutine_threadsafe(self.authorize(key, operation), self.loop)
+        while not policy or not policy.cancelled.is_set():
+            try:
+                allowed = future.result(timeout=0.25)
+                return allowed and not (policy and policy.cancelled.is_set())
+            except TimeoutError:
+                continue
+        future.cancel()
+        return False
+
     async def decide(self, owner, request_id, approve):
+        operation = self.operations.get(request_id)
+        if operation:
+            if operation.owner != owner or operation.future.done() or operation.expires_at <= time.time():
+                return None
+            self.operations.pop(request_id)
+            operation.future.set_result(approve)
+            self.changed(owner)
+            return {"ok": True}
+
         item = self.pending.get(request_id)
         if item is None or item.owner != owner or item.deciding or item.expires_at <= time.time():
             return None
@@ -239,6 +286,9 @@ class ToolAccess:
             return {"ok": False, "error": "MCP 请求失败，请检查服务状态及工具参数。"}
 
     async def close(self):
+        for item in self.operations.values():
+            if not item.future.done():
+                item.future.set_result(False)
         active = tuple(self.connecting.values())
         for task in active:
             task.cancel()
